@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.15 (2026-12-26)
+
+- Protokolliert alle eingehenden `MessageReceived`-Frames inkl. Quelle, Ziel, Key-Index, Opcode und Payload auf `INFO`-Level.
+- Zeigt den aktuellen `IV-Index` auf der Statusseite an.
+
 ## 0.1.14 (2026-12-26)
 
 - Importiert den eigenen `deviceKey` aus `bluetooth-mesh/*/node.json` per `Management1.ImportRemoteNode`, damit `DevKeySend(remote=True)` an den lokalen Node nicht mit `Object not found` fehlschlägt.

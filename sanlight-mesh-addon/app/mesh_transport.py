@@ -381,12 +381,19 @@ class BluezMeshTransport:
         data: bytes,
     ) -> None:
         """Decode an incoming ``org.bluez.mesh.Element1.MessageReceived`` frame."""
-        del key_index, destination
         parsed = _decode_opcode_and_payload(data)
         if parsed is None:
             _LOGGER.warning("Ignoring malformed mesh frame from 0x%04X: %r", source, data)
             return
         opcode, payload = parsed
+        _LOGGER.info(
+            "MessageReceived from 0x%04X (dst=0x%04X, key_idx=%d): opcode=0x%X payload=%s",
+            source,
+            destination,
+            key_index,
+            opcode,
+            payload.hex(),
+        )
         if self._message_callback is not None:
             self._message_callback(source, opcode, payload)
 
