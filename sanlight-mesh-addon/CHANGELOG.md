@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.14 (2026-12-26)
+
+- Importiert den eigenen `deviceKey` aus `bluetooth-mesh/*/node.json` per `Management1.ImportRemoteNode`, damit `DevKeySend(remote=True)` an den lokalen Node nicht mit `Object not found` fehlschlägt.
+
 ## 0.1.13 (2026-12-26)
 
 - `remote=True` bei `DevKeySend` für lokale `ConfigAppKeyAdd`/`ConfigModelAppBind`-Aufrufe an die eigene `unicastAddress` gesetzt (mit `remote=False` lehnt `bluetooth-meshd` Self-Config-Sendungen mit `Invalid arguments` ab).

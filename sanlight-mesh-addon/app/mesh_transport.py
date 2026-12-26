@@ -414,21 +414,32 @@ class BluezMeshTransport:
         if waiter is not None and not waiter.done():
             waiter.set_result(payload)
 
-    def _read_local_node_unicast_address(self) -> int | None:
+    def _read_local_node_info(self) -> tuple[int | None, bytes | None]:
         mesh_storage = self._state_store.data_dir / "bluetooth-mesh"
         if not mesh_storage.is_dir():
-            return None
+            return None, None
         for node_json in sorted(mesh_storage.glob("*/node.json")):
             try:
                 data = json.loads(node_json.read_text(encoding="utf-8"))
                 raw_addr = data.get("unicastAddress")
+                addr: int | None = None
                 if isinstance(raw_addr, str) and raw_addr.strip():
-                    return int(raw_addr.strip(), 16)
-                if isinstance(raw_addr, int) and not isinstance(raw_addr, bool):
-                    return raw_addr
+                    addr = int(raw_addr.strip(), 16)
+                elif isinstance(raw_addr, int) and not isinstance(raw_addr, bool):
+                    addr = raw_addr
+                raw_dev_key = data.get("deviceKey")
+                dev_key: bytes | None = None
+                if isinstance(raw_dev_key, str) and len(raw_dev_key.strip()) == 32:
+                    dev_key = bytes.fromhex(raw_dev_key.strip())
+                if addr is not None or dev_key is not None:
+                    return addr, dev_key
             except Exception:
                 continue
-        return None
+        return None, None
+
+    def _read_local_node_unicast_address(self) -> int | None:
+        addr, _ = self._read_local_node_info()
+        return addr
 
     async def _send_local_config_and_wait(
         self,
@@ -608,7 +619,8 @@ class BluezMeshTransport:
             if "AlreadyExists" not in (exc.type or "") and "AlreadyExists" not in str(exc):
                 raise
 
-        local_addr = self._read_local_node_unicast_address() or self.client_address
+        node_addr, node_dev_key = self._read_local_node_info()
+        local_addr = node_addr or self.client_address
         if local_addr != self.client_address:
             _LOGGER.warning(
                 "Local BlueZ node.json unicastAddress is 0x%04X (configured client_address=0x%04X); "
@@ -617,6 +629,22 @@ class BluezMeshTransport:
                 self.client_address,
                 local_addr,
             )
+
+        if node_dev_key is not None:
+            try:
+                await management.call_import_remote_node(
+                    local_addr, 1, node_dev_key
+                )
+            except DBusError as exc:
+                if (
+                    "AlreadyExists" not in (exc.type or "")
+                    and "AlreadyExists" not in str(exc)
+                ):
+                    _LOGGER.warning(
+                        "ImportRemoteNode for local node 0x%04X failed: %s",
+                        local_addr,
+                        exc,
+                    )
 
         app_key_bytes = bytes.fromhex(self._config.app_key)
         key_indexes = bytes(
