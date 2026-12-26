@@ -70,6 +70,7 @@ class CommandQueue:
         self._on_status = on_status
 
         self._lock = asyncio.Lock()
+        self._addr_locks: dict[int, asyncio.Lock] = {}
         self._states: dict[int, LampRuntimeState] = {}
         self._waiters: dict[int, asyncio.Future[SanlightStatus]] = {}
 
@@ -118,15 +119,17 @@ class CommandQueue:
     ) -> SanlightStatus | None:
         loop = asyncio.get_running_loop()
         attempts = 1 + self._retry_count
+        addr_lock = self._addr_locks.setdefault(addr, asyncio.Lock())
 
-        async with self._lock:
+        async with addr_lock:
             for attempt in range(attempts):
                 waiter: asyncio.Future[SanlightStatus] = loop.create_future()
-                self._waiters[addr] = waiter
                 try:
-                    await self._transport.send_vendor_message(addr, opcode, payload)
+                    async with self._lock:
+                        self._waiters[addr] = waiter
+                        await self._transport.send_vendor_message(addr, opcode, payload)
                     return await asyncio.wait_for(waiter, timeout=self._ack_timeout)
-                except asyncio.TimeoutError:
+                except Exception:
                     pass
                 finally:
                     if self._waiters.get(addr) is waiter:
