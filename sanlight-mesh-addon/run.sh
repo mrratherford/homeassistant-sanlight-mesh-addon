@@ -52,7 +52,12 @@ fi
 MESHD_PID=""
 APP_PID=""
 
+CLEANED_UP=0
 cleanup() {
+  if [[ "${CLEANED_UP}" -eq 1 ]]; then
+    return
+  fi
+  CLEANED_UP=1
   if [[ -n "${APP_PID}" ]] && kill -0 "${APP_PID}" 2>/dev/null; then
     kill "${APP_PID}" 2>/dev/null || true
     wait "${APP_PID}" 2>/dev/null || true
@@ -62,14 +67,21 @@ cleanup() {
     wait "${MESHD_PID}" 2>/dev/null || true
   fi
 }
-trap cleanup EXIT INT TERM
+
+handle_signal() {
+  cleanup
+  exit 0
+}
+
+trap cleanup EXIT
+trap handle_signal INT TERM
 
 if [[ -n "${ADAPTER}" && "${ADAPTER}" =~ ^hci([0-9]+)$ ]]; then
   HCI_INDEX="${BASH_REMATCH[1]}"
   if [[ "${HCI_INDEX}" != "0" ]]; then
     hciconfig "hci${HCI_INDEX}" down 2>/dev/null || true
     MESHD_BIN="$(command -v bluetooth-meshd || echo /usr/lib/bluetooth/bluetooth-meshd)"
-    "${MESHD_BIN}" --nodetach --config "${MESH_STORAGE_DIR}" --io "generic:${HCI_INDEX}" &
+    "${MESHD_BIN}" --nodetach --storage "${MESH_STORAGE_DIR}" --io "generic:${HCI_INDEX}" &
     MESHD_PID=$!
 
     for _ in $(seq 1 50); do

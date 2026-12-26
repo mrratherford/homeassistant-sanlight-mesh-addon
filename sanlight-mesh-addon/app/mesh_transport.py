@@ -416,7 +416,7 @@ class BluezMeshTransport:
         self._meshd_process = await asyncio.create_subprocess_exec(
             meshd_bin,
             "--nodetach",
-            "--config",
+            "--storage",
             str(mesh_storage),
             "--io",
             f"generic:{hci_index}",

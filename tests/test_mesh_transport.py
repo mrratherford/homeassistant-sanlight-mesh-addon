@@ -413,3 +413,42 @@ async def test_bluez_mesh_transport_start_propagates_non_already_exists_dev_key_
             await transport.start()
 
     await transport.stop()
+
+
+@pytest.mark.asyncio
+async def test_ensure_meshd_running_passes_storage_flag_not_config(
+    tmp_path: Path,
+) -> None:
+    store = PersistentStateStore(tmp_path / "data")
+    transport = BluezMeshTransport(
+        adapter="hci1",
+        config=_sample_mesh_config(),
+        client_address=0x5C00,
+        state_store=store,
+    )
+
+    mock_bus = MagicMock()
+    mock_down_proc = MagicMock()
+    mock_down_proc.wait = AsyncMock(return_value=0)
+    mock_meshd_proc = MagicMock()
+    mock_meshd_proc.returncode = None
+
+    with (
+        patch.object(
+            transport,
+            "_is_bluez_mesh_available",
+            AsyncMock(side_effect=[False, True]),
+        ),
+        patch(
+            "app.mesh_transport.asyncio.create_subprocess_exec",
+            AsyncMock(side_effect=[mock_down_proc, mock_meshd_proc]),
+        ) as mock_exec,
+    ):
+        await transport._ensure_meshd_running(mock_bus)
+
+    assert mock_exec.await_count == 2
+    meshd_args = mock_exec.await_args_list[1].args
+    assert "--storage" in meshd_args
+    assert "--config" not in meshd_args
+    storage_idx = meshd_args.index("--storage")
+    assert meshd_args[storage_idx + 1] == str(store.data_dir / "bluetooth-mesh")

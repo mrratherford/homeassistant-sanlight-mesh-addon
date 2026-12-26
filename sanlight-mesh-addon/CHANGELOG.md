@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.4 (2026-12-26)
+
+- `host_network: true` und `NET_RAW` in `config.yaml` ergänzt, damit `bluetooth-meshd` auf den Host-Bluetooth-Management-Socket (`AF_BLUETOOTH` / `HCI_CHANNEL_CONTROL`) zugreifen kann (`Failed to initialize mesh management`).
+- `--config` durch `--storage` beim Aufruf von `bluetooth-meshd` in `run.sh` und `app/mesh_transport.py` ersetzt, damit die Node-Konfiguration persistent in `/data/bluetooth-mesh` statt in `/var/lib/bluetooth/mesh` gespeichert wird.
+- `SIGTERM`/`SIGINT` in `run.sh` sauber abgefangen und mit Exit-Code `0` beendet (beseitigt die Supervisor-Warnung zu Exit-Code `143`).
+
 ## 0.1.3 (2026-12-26)
 
 - `apparmor: false` in `config.yaml` gesetzt, damit das HA-Standard-AppArmor-Profil `AF_ALG`-Crypto-Sockets für `bluetooth-meshd` nicht blockiert.
