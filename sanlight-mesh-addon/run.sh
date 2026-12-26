@@ -18,6 +18,18 @@ if command -v modprobe >/dev/null 2>&1; then
   done
 fi
 
+# Verify AF_ALG ccm(aes) socket access (required by bluetooth-meshd).
+python3 -c '
+import socket
+try:
+    s = socket.socket(socket.AF_ALG, socket.SOCK_SEQPACKET, 0)
+    s.bind(("aead", "ccm(aes)"))
+    s.close()
+    print("AF_ALG ccm(aes) self-test: OK")
+except Exception as exc:
+    print(f"AF_ALG ccm(aes) self-test: FAILED ({exc!r})")
+'
+
 if [[ ! -S /run/dbus/system_bus_socket ]]; then
   dbus-daemon --system --fork
 fi

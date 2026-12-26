@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 (2026-12-26)
+
+- `apparmor: false` in `config.yaml` gesetzt, damit das HA-Standard-AppArmor-Profil `AF_ALG`-Crypto-Sockets für `bluetooth-meshd` nicht blockiert.
+- `AF_ALG ccm(aes)`-Selbsttest im Startlog (`run.sh`) ergänzt.
+
 ## 0.1.2 (2026-12-26)
 
 - `SYS_MODULE` zu `privileged` in `config.yaml` ergänzt, damit `modprobe` die Kernel-Crypto-Module (`algif_aead`, `algif_hash`, `algif_skcipher`, `crypto_user`) tatsächlich laden darf.
