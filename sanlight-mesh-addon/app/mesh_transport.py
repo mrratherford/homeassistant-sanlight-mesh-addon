@@ -510,6 +510,35 @@ class BluezMeshTransport:
             if "AlreadyExists" not in (exc.type or "") and "AlreadyExists" not in str(exc):
                 raise
 
+        app_key_bytes = bytes.fromhex(self._config.app_key)
+        key_indexes = bytes(
+            [
+                self._config.net_key_index & 0xFF,
+                ((self._config.net_key_index >> 8) & 0x0F)
+                | ((self._config.app_key_index & 0x0F) << 4),
+                (self._config.app_key_index >> 4) & 0xFF,
+            ]
+        )
+        app_key_add_payload = _encode_opcode(0x00) + key_indexes + app_key_bytes
+        try:
+            await self._node_iface.call_dev_key_send(  # type: ignore[attr-defined]
+                self._element_path,
+                self.client_address,
+                False,
+                self._config.net_key_index,
+                {},
+                app_key_add_payload,
+            )
+        except DBusError as exc:
+            if (
+                exc.type != "org.bluez.mesh.Error.AlreadyExists"
+                and "AlreadyExists" not in str(exc)
+            ):
+                _LOGGER.warning(
+                    "ConfigAppKeyAdd via DevKeySend failed: %s",
+                    exc,
+                )
+
         bind_payload = _encode_opcode(0x803D) + struct.pack(
             "<HHHH",
             self.client_address,

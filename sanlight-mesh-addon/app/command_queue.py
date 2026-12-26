@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
+import logging
 import time
 from typing import Protocol, runtime_checkable
 
@@ -15,6 +16,8 @@ from app.sanlight_protocol import (
     encode_set_brightness,
     is_set_brightness_ack,
 )
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @runtime_checkable
@@ -141,8 +144,23 @@ class CommandQueue:
                         await self._transport.send_vendor_message(addr, opcode, payload)
                     status = await asyncio.wait_for(waiter, timeout=self._ack_timeout)
                     return True, status
-                except Exception:
-                    pass
+                except asyncio.TimeoutError:
+                    _LOGGER.debug(
+                        "Mesh ack timeout for 0x%04X (opcode=0x%X, attempt %d/%d)",
+                        addr,
+                        opcode,
+                        attempt + 1,
+                        attempts,
+                    )
+                except Exception as exc:
+                    _LOGGER.warning(
+                        "Mesh send/wait failed for 0x%04X (opcode=0x%X, attempt %d/%d): %s",
+                        addr,
+                        opcode,
+                        attempt + 1,
+                        attempts,
+                        exc,
+                    )
                 finally:
                     if self._waiters.get(addr) is waiter:
                         self._waiters.pop(addr, None)

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.9 (2026-12-26)
+
+- Fehler bei `Node1.Send`/Timeout in `app/command_queue.py` werden jetzt sichtbar geloggt statt still verschluckt.
+- `ConfigAppKeyAdd` (`0x00`) wird vor `ConfigModelAppBind` (`0x803D`) an den lokalen Node gesendet, damit der AppKey lokal für `Node1.Send` verfügbar ist.
+
 ## 0.1.8 (2026-12-26)
 
 - Einheitliche Bezeichnung `Client-Unicast-Adresse` in Setup-UI, Statusseite und allen Fehlermeldungen.

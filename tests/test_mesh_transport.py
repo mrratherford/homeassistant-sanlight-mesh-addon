@@ -275,7 +275,13 @@ async def test_bluez_mesh_transport_start_imports_app_key_exports_object_manager
         cfg.app_key_index,
         bytes.fromhex(cfg.app_key),
     )
-    node_iface.call_dev_key_send.assert_awaited_once_with(
+    assert node_iface.call_dev_key_send.await_count == 2
+    app_key_add_call = node_iface.call_dev_key_send.await_args_list[0].args
+    assert app_key_add_call[:5] == (ELEMENT_OBJECT_PATH, 0x5C00, False, cfg.net_key_index, {})
+    assert app_key_add_call[5][0] == 0x00
+    assert app_key_add_call[5][4:] == bytes.fromhex(cfg.app_key)
+    bind_call = node_iface.call_dev_key_send.await_args_list[1].args
+    assert bind_call == (
         ELEMENT_OBJECT_PATH,
         0x5C00,
         False,
@@ -360,7 +366,7 @@ async def test_bluez_mesh_transport_start_attaches_existing_token_and_ignores_al
     network_iface.call_import.assert_not_awaited()
     network_iface.call_attach.assert_awaited_once_with(APP_ROOT_PATH, 0x42)
     management_iface.call_import_app_key.assert_awaited_once()
-    node_iface_2.call_dev_key_send.assert_awaited_once()
+    assert node_iface_2.call_dev_key_send.await_count == 2
     await transport.stop()
 
 
