@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2 (2026-12-26)
+
+- `SYS_MODULE` zu `privileged` in `config.yaml` ergänzt, damit `modprobe` die Kernel-Crypto-Module (`algif_aead`, `algif_hash`, `algif_skcipher`, `crypto_user`) tatsächlich laden darf.
+- `modprobe`-Ausgabe in `run.sh` wird jetzt sichtbar protokolliert.
+
 ## 0.1.1 (2026-12-26)
 
 - `kernel_modules: true` und `kmod` ergänzt sowie automatisches Laden der von `bluetooth-meshd` benötigten Kernel-Crypto-Module (`crypto_user`, `algif_hash`, `algif_skcipher`, `algif_aead`, `ecb`, `cmac`, `ccm`) in `run.sh`.
