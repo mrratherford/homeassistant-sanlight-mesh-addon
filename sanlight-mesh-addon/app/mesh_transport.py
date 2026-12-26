@@ -35,7 +35,8 @@ BLUEZ_MESH_MANAGEMENT_IFACE = "org.bluez.mesh.Management1"
 BLUEZ_MESH_APP_IFACE = "org.bluez.mesh.Application1"
 BLUEZ_MESH_ELEMENT_IFACE = "org.bluez.mesh.Element1"
 
-APP_OBJECT_PATH = "/org/sanlight/mesh"
+APP_ROOT_PATH = "/org/sanlight/mesh"
+APP_OBJECT_PATH = "/org/sanlight/mesh/application"
 ELEMENT_OBJECT_PATH = "/org/sanlight/mesh/element0"
 
 _HCICONFIG_HEADER_RE = re.compile(
@@ -439,7 +440,7 @@ class BluezMeshTransport:
         self._bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
         await self._ensure_meshd_running(self._bus)
 
-        self._bus.export(APP_OBJECT_PATH, self._object_manager_iface)
+        self._bus.export(APP_ROOT_PATH, self._object_manager_iface)
         self._bus.export(APP_OBJECT_PATH, self._app_iface)
         self._bus.export(ELEMENT_OBJECT_PATH, self._element_iface)
 
@@ -455,7 +456,7 @@ class BluezMeshTransport:
 
         if token_path.is_file():
             token = int(token_path.read_text(encoding="utf-8").strip(), 16)
-            node_path, _ = await network.call_attach(APP_OBJECT_PATH, token)
+            node_path, _ = await network.call_attach(APP_ROOT_PATH, token)
         else:
             loop = asyncio.get_running_loop()
             self._app_iface.join_future = loop.create_future()
@@ -463,7 +464,7 @@ class BluezMeshTransport:
             dev_key = os.urandom(16)
             net_key = bytes.fromhex(self._config.net_key)
             await network.call_import(
-                APP_OBJECT_PATH,
+                APP_ROOT_PATH,
                 node_uuid,
                 dev_key,
                 net_key,
@@ -475,7 +476,7 @@ class BluezMeshTransport:
             token = await asyncio.wait_for(self._app_iface.join_future, timeout=10.0)
             token_path.parent.mkdir(parents=True, exist_ok=True)
             token_path.write_text(f"{token:016x}\n", encoding="utf-8")
-            node_path, _ = await network.call_attach(APP_OBJECT_PATH, token)
+            node_path, _ = await network.call_attach(APP_ROOT_PATH, token)
 
         node_introspection = await self._bus.introspect(BLUEZ_MESH_SERVICE, node_path)
         node_proxy = self._bus.get_proxy_object(

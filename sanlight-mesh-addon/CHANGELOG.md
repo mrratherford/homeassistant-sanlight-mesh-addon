@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5 (2026-12-26)
+
+- `org.bluez.mesh.Application1` auf den Kind-Pfad `/org/sanlight/mesh/application` unterhalb von `APP_ROOT_PATH` (`/org/sanlight/mesh`) verschoben, damit `dbus-fast`'s `ObjectManager.GetManagedObjects` sowohl `Application1` als auch `Element1` zurückgibt (`Interface org.bluez.mesh.Application1 not found`).
+- CI-Fehler behoben: Default-Wert `ingress_port: 8099` aus `config.yaml` entfernt (`addon-linter`) und `DL3018` in `Dockerfile` ignoriert (`hadolint`).
+
 ## 0.1.4 (2026-12-26)
 
 - `host_network: true` und `NET_RAW` in `config.yaml` ergänzt, damit `bluetooth-meshd` auf den Host-Bluetooth-Management-Socket (`AF_BLUETOOTH` / `HCI_CHANNEL_CONTROL`) zugreifen kann (`Failed to initialize mesh management`).

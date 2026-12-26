@@ -14,6 +14,7 @@ from app.config import PersistentStateStore
 from app.mesh_cdb import LampNode, MeshConfig
 from app.mesh_transport import (
     APP_OBJECT_PATH,
+    APP_ROOT_PATH,
     BLUEZ_MESH_APP_IFACE,
     BLUEZ_MESH_ELEMENT_IFACE,
     BLUEZ_MESH_MANAGEMENT_IFACE,
@@ -260,13 +261,13 @@ async def test_bluez_mesh_transport_start_imports_app_key_exports_object_manager
     exported_ifaces = [
         (call.args[0], call.args[1].name) for call in mock_bus.export.call_args_list
     ]
-    assert (APP_OBJECT_PATH, DBUS_OBJECT_MANAGER_IFACE) in exported_ifaces
+    assert (APP_ROOT_PATH, DBUS_OBJECT_MANAGER_IFACE) in exported_ifaces
     assert (APP_OBJECT_PATH, BLUEZ_MESH_APP_IFACE) in exported_ifaces
     assert (ELEMENT_OBJECT_PATH, BLUEZ_MESH_ELEMENT_IFACE) in exported_ifaces
 
     network_iface.call_import.assert_awaited_once()
     network_iface.call_attach.assert_awaited_once_with(
-        APP_OBJECT_PATH, 0x123456789ABCDEF0
+        APP_ROOT_PATH, 0x123456789ABCDEF0
     )
     management_iface.call_import_app_key.assert_awaited_once_with(
         cfg.net_key_index,
@@ -350,7 +351,7 @@ async def test_bluez_mesh_transport_start_attaches_existing_token_and_ignores_al
         await transport.start()
 
     network_iface.call_import.assert_not_awaited()
-    network_iface.call_attach.assert_awaited_once_with(APP_OBJECT_PATH, 0x42)
+    network_iface.call_attach.assert_awaited_once_with(APP_ROOT_PATH, 0x42)
     management_iface.call_import_app_key.assert_awaited_once()
     node_iface_2.call_dev_key_send.assert_awaited_once()
     await transport.stop()
