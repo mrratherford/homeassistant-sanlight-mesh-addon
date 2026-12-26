@@ -1,0 +1,216 @@
+{
+  "$schema": "http://json-schema.org/draft-04/schema#",
+  "meshUUID": "11111111-2222-3333-4444-555555555555",
+  "meshName": "SANlight Mesh",
+  "timestamp": "2026-12-26T00:00:00Z",
+  "partial": false,
+  "netKeys": [
+    {
+      "name": "Primary NetKey",
+      "index": 0,
+      "phase": 0,
+      "key": "00112233445566778899AABBCCDDEEFF",
+      "minSecurity": "secure"
+    }
+  ],
+  "appKeys": [
+    {
+      "name": "SANlight AppKey",
+      "index": 0,
+      "boundNetKey": 0,
+      "key": "FFEEDDCCBBAA99887766554433221100"
+    }
+  ],
+  "provisioners": [
+    {
+      "provisionerName": "SANlight Provisioner 1",
+      "UUID": "AAAAAAAA-1111-1111-1111-000000000001",
+      "allocatedUnicastRange": [
+        {
+          "lowAddress": "2400",
+          "highAddress": "27FF"
+        }
+      ],
+      "allocatedGroupRange": [
+        {
+          "lowAddress": "C000",
+          "highAddress": "CC9A"
+        }
+      ],
+      "allocatedSceneRange": [
+        {
+          "firstScene": "0001",
+          "lastScene": "3333"
+        }
+      ]
+    },
+    {
+      "provisionerName": "SANlight Provisioner 15",
+      "UUID": "AAAAAAAA-1111-1111-1111-000000000015",
+      "allocatedUnicastRange": [
+        {
+          "lowAddress": "5C00",
+          "highAddress": "5FFF"
+        }
+      ],
+      "allocatedGroupRange": [
+        {
+          "lowAddress": "C000",
+          "highAddress": "CC9A"
+        }
+      ],
+      "allocatedSceneRange": [
+        {
+          "firstScene": "0001",
+          "lastScene": "3333"
+        }
+      ]
+    }
+  ],
+  "groups": [
+    {
+      "name": "1,44m2",
+      "address": "C000",
+      "parentAddress": "0000"
+    }
+  ],
+  "nodes": [
+    {
+      "UUID": "AAAAAAAA-1111-1111-1111-000000000001",
+      "name": "SANlight Provisioner 1",
+      "deviceKey": "AA000000000000000000000000000001",
+      "unicastAddress": "2400",
+      "security": "secure",
+      "configComplete": true,
+      "cid": "0059",
+      "pid": "0000",
+      "vid": "0000",
+      "crpl": "0020",
+      "features": {
+        "relay": 2,
+        "proxy": 2,
+        "friend": 2,
+        "lowPower": 2
+      },
+      "netKeys": [
+        {
+          "index": 0,
+          "updated": false
+        }
+      ],
+      "appKeys": [
+        {
+          "index": 0,
+          "updated": false
+        }
+      ],
+      "elements": [
+        {
+          "index": 0,
+          "location": "0000",
+          "models": [
+            {
+              "modelId": "0000"
+            }
+          ]
+        }
+      ],
+      "excluded": false
+    },
+    {
+      "UUID": "00000000-0000-0000-0000-000000000002",
+      "name": "SLD V4 2",
+      "deviceKey": "0102030405060708090A0B0C0D0E0F10",
+      "unicastAddress": "0002",
+      "security": "secure",
+      "configComplete": true,
+      "cid": "0A8B",
+      "pid": "0BD3",
+      "vid": "0001",
+      "crpl": "0020",
+      "features": {
+        "relay": 1,
+        "proxy": 1,
+        "friend": 2,
+        "lowPower": 2
+      },
+      "netKeys": [
+        {
+          "index": 0,
+          "updated": false
+        }
+      ],
+      "appKeys": [
+        {
+          "index": 0,
+          "updated": false
+        }
+      ],
+      "elements": [
+        {
+          "index": 0,
+          "location": "0000",
+          "models": [
+            {
+              "modelId": "0000"
+            },
+            {
+              "modelId": "0A8B0001",
+              "bind": [0],
+              "subscribe": ["0000", "C000"]
+            }
+          ]
+        }
+      ],
+      "excluded": false
+    },
+    {
+      "UUID": "00000000-0000-0000-0000-000000000003",
+      "name": "SLD V4 3",
+      "deviceKey": "1112131415161718191A1B1C1D1E1F20",
+      "unicastAddress": "0003",
+      "security": "secure",
+      "configComplete": true,
+      "cid": "0A8B",
+      "pid": "0BD3",
+      "vid": "0001",
+      "crpl": "0020",
+      "features": {
+        "relay": 1,
+        "proxy": 1,
+        "friend": 2,
+        "lowPower": 2
+      },
+      "netKeys": [
+        {
+          "index": 0,
+          "updated": false
+        }
+      ],
+      "appKeys": [
+        {
+          "index": 0,
+          "updated": false
+        }
+      ],
+      "elements": [
+        {
+          "index": 0,
+          "location": "0000",
+          "models": [
+            {
+              "modelId": "0000"
+            },
+            {
+              "modelId": "0A8B0001",
+              "bind": [0],
+              "subscribe": ["0000", "C000"]
+            }
+          ]
+        }
+      ],
+      "excluded": false
+    }
+  ],
+  "scenes": []
+}
