@@ -234,6 +234,44 @@ class MqttBridge:
         )
         self._mqtt.publish(state_topic, payload, retain=True)
 
+    def _sync_groups_for_lamp(self, lamp_addr: int) -> None:
+        for group in self._groups_by_addr.values():
+            if lamp_addr not in group.member_addresses:
+                continue
+            member_states = [
+                self._command_queue.get_lamp_state(member_addr)
+                for member_addr in group.member_addresses
+            ]
+            online_members = [s for s in member_states if s.online]
+            if not online_members:
+                if any(s.last_seen is not None for s in member_states):
+                    self._publish_group_state(
+                        group.address, is_on=False, brightness=0, available=False
+                    )
+                else:
+                    self._mqtt.publish(
+                        _group_availability_topic(group.address),
+                        "offline",
+                        retain=True,
+                    )
+                continue
+
+            on_members = [s for s in online_members if s.is_on]
+            if on_members:
+                avg_brightness = round(
+                    sum(s.brightness for s in on_members) / len(on_members)
+                )
+                self._publish_group_state(
+                    group.address,
+                    is_on=True,
+                    brightness=avg_brightness,
+                    available=True,
+                )
+            else:
+                self._publish_group_state(
+                    group.address, is_on=False, brightness=0, available=True
+                )
+
     def publish_lamp_availability(self, addr: int, available: bool) -> None:
         """Publish only the availability topic for a single lamp."""
         self._mqtt.publish(
@@ -241,6 +279,7 @@ class MqttBridge:
             "online" if available else "offline",
             retain=True,
         )
+        self._sync_groups_for_lamp(addr)
 
     def publish_lamp_state(
         self, addr: int, is_on: bool, brightness: int, available: bool
@@ -253,6 +292,7 @@ class MqttBridge:
             brightness=brightness,
             available=available,
         )
+        self._sync_groups_for_lamp(addr)
 
     def _publish_group_state(
         self, addr: int, is_on: bool, brightness: int, available: bool

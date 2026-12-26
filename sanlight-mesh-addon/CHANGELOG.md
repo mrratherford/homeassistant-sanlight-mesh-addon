@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.17 (2026-12-26)
+
+- Gruppen-Verfügbarkeit und -Zustand (`online`/`offline`, `ON`/`OFF`, Durchschnitts-Helligkeit) werden jetzt automatisch aktualisiert, sobald eine zugehörige Lampe ihren Status oder ihre Verfügbarkeit meldet (Gruppen bleiben nicht mehr auf `unavailable`).
+
 ## 0.1.16 (2026-12-26)
 
 - Test-Buttons **Abfragen** (`0xC80A8B`) und **50 % Test** (`0xC60A8B`) pro Lampe in der Ingress-Statusseite ergänzt, um Lampen auch bei `unavailable`-Status direkt testen zu können.
