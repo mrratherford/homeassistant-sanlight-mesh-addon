@@ -504,14 +504,19 @@ class BluezMeshTransport:
             await self._node_iface.call_dev_key_send(  # type: ignore[attr-defined]
                 self._element_path,
                 self.client_address,
-                True,
+                False,
                 self._config.net_key_index,
                 {},
                 bind_payload,
             )
         except DBusError as exc:
+            if (
+                exc.type != "org.bluez.mesh.Error.AlreadyExists"
+                and "AlreadyExists" not in str(exc)
+            ):
+                raise
             _LOGGER.warning(
-                "ConfigModelAppBind via DevKeySend failed (may already be bound): %s",
+                "ConfigModelAppBind via DevKeySend failed (already bound): %s",
                 exc,
             )
 
