@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.1.0 (2026-12-26)
+
+- Erste Version des lokalen Home Assistant OS Add-ons `SANlight Evo 5 Bluetooth Mesh`.
+- Dedizierte USB-Bluetooth-Stick-Erkennung und -Isolation (`hci0` ausgeschlossen).
+- Bluetooth Mesh CDB 1.0.1 (`SANlightMesh.json`) Parser mit maximaler Übernahme von Lampennamen, Gruppennamen und Gruppenmitgliedern.
+- Geführte Ersteinrichtung und Re-Import mit deutscher Diff-Vorschau und Bestätigung über Home Assistant Ingress.
+- Verifizierte SANlight-Vendor-Opcodes (`0xC60A8B`, `0xC70A8B`, `0xC80A8B`, `0xC90A8B`) mit serialisierter Retry-Queue und `offline`-Erkennung nach konfigurierbarer Fehlerschwelle.
+- EVO-5-Dimmkurve (`0 %` Aus, `1–20 %` → `20 %`, `ON` stellt letzte Helligkeit wieder her).
+- MQTT Auto-Discovery für Lampen und Gruppen inkl. sauberer Entfernung gelöschter lokaler Entitäten.
