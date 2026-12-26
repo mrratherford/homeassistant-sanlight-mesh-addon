@@ -286,3 +286,45 @@ async def test_reimport_confirm_applies_diff_and_updates_mqtt(
         assert store.load().mesh_json_raw == updated_raw
         assert any(lamp.unicast_address == 0x0009 for lamp in runtime.mesh_config.lamps)
         assert len(runtime.apply_reimport_calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_reimport_endpoints_use_prg_redirect_to_root(tmp_path: Path) -> None:
+    store = PersistentStateStore(tmp_path)
+    runtime = _FakeRuntime(store)
+    initial_raw = FIXTURE_PATH.read_text(encoding="utf-8")
+    initial_cfg = parse_sanlight_mesh_json(initial_raw)
+    await runtime.apply_setup("hci1", initial_raw, initial_cfg, 0x5C00)
+
+    app = create_web_app(runtime)
+    updated_raw = _sample_json_with_extra_lamp()
+
+    async with TestClient(TestServer(app)) as client:
+        form = FormData()
+        form.add_field(
+            "mesh_file",
+            updated_raw,
+            filename="SANlightMesh.json",
+            content_type="application/json",
+        )
+        preview_resp = await client.post(
+            "/reimport/preview", data=form, allow_redirects=False
+        )
+        assert preview_resp.status == 302
+        assert preview_resp.headers["Location"] == "../"
+
+        cancel_resp = await client.post("/reimport/cancel", allow_redirects=False)
+        assert cancel_resp.status == 302
+        assert cancel_resp.headers["Location"] == "../"
+
+        form2 = FormData()
+        form2.add_field(
+            "mesh_file",
+            updated_raw,
+            filename="SANlightMesh.json",
+            content_type="application/json",
+        )
+        await client.post("/reimport/preview", data=form2)
+        confirm_resp = await client.post("/reimport/confirm", allow_redirects=False)
+        assert confirm_resp.status == 302
+        assert confirm_resp.headers["Location"] == "../"

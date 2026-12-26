@@ -8,7 +8,11 @@ from typing import Any, Protocol, runtime_checkable
 
 from app.command_queue import CommandQueue
 from app.config import PersistentStateStore
-from app.dimming import normalize_brightness, resolve_turn_on_brightness
+from app.dimming import (
+    DEFAULT_TURN_ON_BRIGHTNESS,
+    normalize_brightness,
+    resolve_turn_on_brightness,
+)
 from app.mesh_cdb import LampNode, MeshConfig, MeshGroup
 from app.mesh_diff import MeshDiff
 
@@ -137,10 +141,12 @@ class MqttBridge:
         mqtt_client: MqttClient,
         command_queue: CommandQueue,
         state_store: PersistentStateStore,
+        default_turn_on_brightness: int = DEFAULT_TURN_ON_BRIGHTNESS,
     ) -> None:
         self._mqtt = mqtt_client
         self._command_queue = command_queue
         self._state_store = state_store
+        self._default_turn_on_brightness = default_turn_on_brightness
         self._groups_by_addr: dict[int, MeshGroup] = {}
 
     def _set_config(self, config: MeshConfig) -> None:
@@ -258,7 +264,9 @@ class MqttBridge:
         if explicit_brightness is not None:
             return normalize_brightness(explicit_brightness)
         stored = self._state_store.load().last_brightness_by_addr.get(addr)
-        return resolve_turn_on_brightness(stored)
+        return resolve_turn_on_brightness(
+            stored, fallback=self._default_turn_on_brightness
+        )
 
     def _persist_last_brightness(self, addr: int, brightness: int) -> None:
         if brightness <= 0:

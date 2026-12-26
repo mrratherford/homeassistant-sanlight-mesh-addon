@@ -230,6 +230,8 @@ class AddonRuntime:
         adapter: str,
         mesh_config: MeshConfig,
         client_address: int,
+        *,
+        publish_discovery: bool = True,
     ) -> None:
         await self._stop_mesh_pipeline()
 
@@ -251,8 +253,10 @@ class AddonRuntime:
             mqtt_client=self.mqtt_client,
             command_queue=command_queue,
             state_store=self.state_store,
+            default_turn_on_brightness=self.options.default_turn_on_brightness,
         )
-        mqtt_bridge.publish_discovery(mesh_config)
+        if publish_discovery:
+            mqtt_bridge.publish_discovery(mesh_config)
 
         self.transport = transport
         self.command_queue = command_queue
@@ -322,10 +326,17 @@ class AddonRuntime:
         self.state_store.save(state)
         self.mesh_config = new_config
 
-        if not diff.same_mesh and state.adapter and state.client_unicast_address:
-            await self._start_mesh_pipeline(
-                state.adapter, new_config, state.client_unicast_address
-            )
+        if not diff.same_mesh:
+            token_path = self.data_dir / "bluez_mesh_token"
+            if token_path.exists():
+                token_path.unlink()
+            if state.adapter and state.client_unicast_address:
+                await self._start_mesh_pipeline(
+                    state.adapter,
+                    new_config,
+                    state.client_unicast_address,
+                    publish_discovery=False,
+                )
 
     async def start(self) -> None:
         """Start MQTT client, Web UI server, and (if configured) mesh pipeline."""

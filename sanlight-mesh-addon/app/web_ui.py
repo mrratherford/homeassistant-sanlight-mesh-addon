@@ -395,15 +395,35 @@ def _is_configured(runtime: WebRuntime) -> bool:
     )
 
 
+def _pop_flash(runtime: WebRuntime) -> tuple[str | None, str | None]:
+    flash = getattr(runtime, "flash_message", None)
+    if flash is None:
+        return None, None
+    setattr(runtime, "flash_message", None)
+    kind, msg = flash
+    if kind == "error":
+        return msg, None
+    return None, msg
+
+
+def _set_flash(runtime: WebRuntime, kind: str, message: str) -> None:
+    setattr(runtime, "flash_message", (kind, message))
+
+
 def create_web_app(runtime: WebRuntime) -> web.Application:
     """Create the aiohttp Application for the Home Assistant Ingress Web UI."""
     app = web.Application(client_max_size=16 * 1024 * 1024)
 
     async def handle_index(_request: web.Request) -> web.Response:
+        flash_error, flash_info = _pop_flash(runtime)
         if not _is_configured(runtime):
-            html_doc = _render_setup_page(runtime)
+            html_doc = _render_setup_page(
+                runtime, error=flash_error, info=flash_info
+            )
         else:
-            html_doc = _render_status_page(runtime)
+            html_doc = _render_status_page(
+                runtime, error=flash_error, info=flash_info
+            )
         return web.Response(text=html_doc, content_type="text/html")
 
     async def handle_setup(request: web.Request) -> web.Response:
@@ -504,14 +524,12 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
 
         runtime.pending_setup = None
         await runtime.apply_setup(adapter, mesh_raw, mesh_config, client_address)
-        return web.Response(
-            text=_render_status_page(
-                runtime,
-                info="Einrichtung erfolgreich gespeichert und Mesh-Bridge gestartet.",
-            ),
-            status=200,
-            content_type="text/html",
+        _set_flash(
+            runtime,
+            "info",
+            "Einrichtung erfolgreich gespeichert und Mesh-Bridge gestartet.",
         )
+        raise web.HTTPFound("./")
 
     async def handle_reimport_preview(request: web.Request) -> web.Response:
         if not _is_configured(runtime) or runtime.mesh_config is None:
@@ -565,14 +583,7 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
             candidate_config=candidate_config,
             diff=diff,
         )
-        return web.Response(
-            text=_render_layout(
-                "SANlight Evo 5 Mesh – Re-Import Vorschau",
-                _render_diff_card(diff),
-            ),
-            status=200,
-            content_type="text/html",
-        )
+        raise web.HTTPFound("../")
 
     async def handle_reimport_confirm(_request: web.Request) -> web.Response:
         staged = runtime.staged_reimport
@@ -590,25 +601,21 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
         await runtime.apply_reimport(
             staged.diff, staged.candidate_config, staged.candidate_raw
         )
-        return web.Response(
-            text=_render_status_page(
-                runtime,
-                info="Re-Import erfolgreich übernommen und MQTT-Entitäten aktualisiert.",
-            ),
-            status=200,
-            content_type="text/html",
+        _set_flash(
+            runtime,
+            "info",
+            "Re-Import erfolgreich übernommen und MQTT-Entitäten aktualisiert.",
         )
+        raise web.HTTPFound("../")
 
     async def handle_reimport_cancel(_request: web.Request) -> web.Response:
         runtime.staged_reimport = None
-        return web.Response(
-            text=_render_status_page(
-                runtime,
-                info="Re-Import abgebrochen. Aktive Konfiguration unverändert.",
-            ),
-            status=200,
-            content_type="text/html",
+        _set_flash(
+            runtime,
+            "info",
+            "Re-Import abgebrochen. Aktive Konfiguration unverändert.",
         )
+        raise web.HTTPFound("../")
 
     app.router.add_get("/", handle_index)
     app.router.add_post("/setup", handle_setup)
