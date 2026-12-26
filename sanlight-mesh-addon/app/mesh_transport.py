@@ -252,9 +252,11 @@ class _MeshElement(ServiceInterface):
     def __init__(
         self,
         on_message: Callable[[int, int, int, bytes], None],
+        on_dev_key_message: Callable[[int, bool, int, bytes], None] | None = None,
     ) -> None:
         super().__init__(BLUEZ_MESH_ELEMENT_IFACE)
         self._on_message = on_message
+        self._on_dev_key_message = on_dev_key_message
 
     @dbus_property(access=PropertyAccess.READ)
     def Index(self) -> "y":  # type: ignore[name-defined]
@@ -288,6 +290,10 @@ class _MeshElement(ServiceInterface):
         net_index: "q",  # type: ignore[name-defined]
         data: "ay",  # type: ignore[name-defined]
     ):
+        if self._on_dev_key_message is not None:
+            self._on_dev_key_message(
+                int(source), bool(remote), int(net_index), bytes(data)
+            )
         return None
 
     @method()
@@ -345,6 +351,8 @@ class BluezMeshTransport:
         self._state_store = state_store
 
         self._message_callback: Callable[[int, int, bytes], None] | None = None
+        self._dev_key_waiters: dict[int, asyncio.Future[bytes]] = {}
+        self._config_timeout: float = 3.0
         self._bus: MessageBus | None = None
         self._node_iface: object | None = None
         self._meshd_process: asyncio.subprocess.Process | None = None
@@ -353,7 +361,10 @@ class BluezMeshTransport:
             APP_OBJECT_PATH, ELEMENT_OBJECT_PATH
         )
         self._app_iface = _MeshApplication()
-        self._element_iface = _MeshElement(self.handle_message_received)
+        self._element_iface = _MeshElement(
+            self.handle_message_received,
+            self.handle_dev_key_message_received,
+        )
 
     def set_message_callback(
         self, cb: Callable[[int, int, bytes], None] | None
@@ -377,6 +388,76 @@ class BluezMeshTransport:
         opcode, payload = parsed
         if self._message_callback is not None:
             self._message_callback(source, opcode, payload)
+
+    def handle_dev_key_message_received(
+        self,
+        source: int,
+        remote: bool,
+        net_index: int,
+        data: bytes,
+    ) -> None:
+        """Handle incoming ``org.bluez.mesh.Element1.DevKeyMessageReceived`` frames."""
+        del remote, net_index
+        parsed = _decode_opcode_and_payload(data)
+        if parsed is None:
+            _LOGGER.debug("Ignoring malformed DevKey message from 0x%04X: %r", source, data)
+            return
+        opcode, payload = parsed
+        _LOGGER.info(
+            "DevKeyMessageReceived from 0x%04X: opcode=0x%X payload=%s",
+            source,
+            opcode,
+            payload.hex(),
+        )
+        waiter = self._dev_key_waiters.get(opcode)
+        if waiter is not None and not waiter.done():
+            waiter.set_result(payload)
+
+    async def _send_local_config_and_wait(
+        self,
+        description: str,
+        send_coro: Callable[[], object],
+        expected_status_opcode: int,
+    ) -> None:
+        loop = asyncio.get_running_loop()
+        waiter: asyncio.Future[bytes] = loop.create_future()
+        self._dev_key_waiters[expected_status_opcode] = waiter
+        try:
+            await send_coro()  # type: ignore[misc]
+        except DBusError as exc:
+            self._dev_key_waiters.pop(expected_status_opcode, None)
+            if (
+                exc.type != "org.bluez.mesh.Error.AlreadyExists"
+                and "AlreadyExists" not in str(exc)
+            ):
+                raise
+            _LOGGER.info("%s skipped (already exists): %s", description, exc)
+            return
+
+        if self._config_timeout <= 0:
+            self._dev_key_waiters.pop(expected_status_opcode, None)
+            return
+
+        try:
+            status_payload = await asyncio.wait_for(
+                waiter, timeout=self._config_timeout
+            )
+            status_code = status_payload[0] if status_payload else -1
+            _LOGGER.info(
+                "%s status from local node: 0x%02X (payload=%s)",
+                description,
+                status_code,
+                status_payload.hex(),
+            )
+        except asyncio.TimeoutError:
+            _LOGGER.warning(
+                "Timed out waiting for %s status (opcode=0x%X) from local node",
+                description,
+                expected_status_opcode,
+            )
+        finally:
+            if self._dev_key_waiters.get(expected_status_opcode) is waiter:
+                self._dev_key_waiters.pop(expected_status_opcode, None)
 
     async def _is_bluez_mesh_available(self, bus: MessageBus) -> bool:
         try:
@@ -520,24 +601,18 @@ class BluezMeshTransport:
             ]
         )
         app_key_add_payload = _encode_opcode(0x00) + key_indexes + app_key_bytes
-        try:
-            await self._node_iface.call_dev_key_send(  # type: ignore[attr-defined]
+        await self._send_local_config_and_wait(
+            "ConfigAppKeyAdd",
+            lambda: self._node_iface.call_dev_key_send(  # type: ignore[attr-defined]
                 self._element_path,
                 self.client_address,
                 False,
                 self._config.net_key_index,
                 {},
                 app_key_add_payload,
-            )
-        except DBusError as exc:
-            if (
-                exc.type != "org.bluez.mesh.Error.AlreadyExists"
-                and "AlreadyExists" not in str(exc)
-            ):
-                _LOGGER.warning(
-                    "ConfigAppKeyAdd via DevKeySend failed: %s",
-                    exc,
-                )
+            ),
+            expected_status_opcode=0x8003,
+        )
 
         bind_payload = _encode_opcode(0x803D) + struct.pack(
             "<HHHH",
@@ -546,25 +621,18 @@ class BluezMeshTransport:
             0x0A8B,
             0x0001,
         )
-        try:
-            await self._node_iface.call_dev_key_send(  # type: ignore[attr-defined]
+        await self._send_local_config_and_wait(
+            "ConfigModelAppBind",
+            lambda: self._node_iface.call_dev_key_send(  # type: ignore[attr-defined]
                 self._element_path,
                 self.client_address,
                 False,
                 self._config.net_key_index,
                 {},
                 bind_payload,
-            )
-        except DBusError as exc:
-            if (
-                exc.type != "org.bluez.mesh.Error.AlreadyExists"
-                and "AlreadyExists" not in str(exc)
-            ):
-                raise
-            _LOGGER.warning(
-                "ConfigModelAppBind via DevKeySend failed (already bound): %s",
-                exc,
-            )
+            ),
+            expected_status_opcode=0x803E,
+        )
 
     async def stop(self) -> None:
         """Disconnect from the system D-Bus and terminate any managed daemon."""

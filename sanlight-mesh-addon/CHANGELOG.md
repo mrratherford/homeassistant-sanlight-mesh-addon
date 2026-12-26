@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.10 (2026-12-26)
+
+- Auf `ConfigAppKeyStatus` (`0x8003`) und `ConfigModelAppStatus` (`0x803E`) über `DevKeyMessageReceived` warten, bevor das Polling (`Node1.Send`) startet (behebt das `Key not found`-Race direkt nach `Attach`).
+- Status-Codes der lokalen Mesh-Konfiguration werden sichtbar geloggt.
+
 ## 0.1.9 (2026-12-26)
 
 - Fehler bei `Node1.Send`/Timeout in `app/command_queue.py` werden jetzt sichtbar geloggt statt still verschluckt.

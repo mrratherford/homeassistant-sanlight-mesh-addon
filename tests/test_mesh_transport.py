@@ -164,6 +164,7 @@ def test_bluez_mesh_transport_implements_protocol_and_sends_and_receives(
         client_address=0x5C00,
         state_store=store,
     )
+    transport._config_timeout = 0.0  # noqa: SLF001
     assert isinstance(transport, MeshTransport)
 
     mock_node = MagicMock()
@@ -205,6 +206,7 @@ async def test_bluez_mesh_transport_start_imports_app_key_exports_object_manager
         client_address=0x5C00,
         state_store=store,
     )
+    transport._config_timeout = 0.0  # noqa: SLF001
 
     # Verify ObjectManager payload directly
     managed = transport._object_manager_iface.get_managed_objects()  # noqa: SLF001
@@ -310,6 +312,7 @@ async def test_bluez_mesh_transport_start_attaches_existing_token_and_ignores_al
         client_address=0x5C00,
         state_store=store,
     )
+    transport._config_timeout = 0.0  # noqa: SLF001
 
     dbus_iface = MagicMock()
     dbus_iface.call_name_has_owner = AsyncMock(return_value=True)
@@ -384,6 +387,7 @@ async def test_bluez_mesh_transport_start_propagates_non_already_exists_dev_key_
         client_address=0x5C00,
         state_store=store,
     )
+    transport._config_timeout = 0.0  # noqa: SLF001
 
     dbus_iface = MagicMock()
     dbus_iface.call_name_has_owner = AsyncMock(return_value=True)
@@ -441,6 +445,7 @@ async def test_ensure_meshd_running_passes_storage_flag_not_config(
         client_address=0x5C00,
         state_store=store,
     )
+    transport._config_timeout = 0.0  # noqa: SLF001
 
     mock_bus = MagicMock()
     mock_down_proc = MagicMock()
