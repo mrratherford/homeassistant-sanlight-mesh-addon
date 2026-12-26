@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.8 (2026-12-26)
+
+- Einheitliche Bezeichnung `Client-Unicast-Adresse` in Setup-UI, Statusseite und allen Fehlermeldungen.
+- Ausführliche Erklärung in der Setup-UI, was die `Client-Unicast-Adresse` ist und warum sie im Mesh-Netzwerk einzigartig sein muss.
+- Aussagekräftige deutsche Fehlermeldungen statt rohem `Invalid arguments` / `Bound net key not found`.
+- Die hochgeladene `SANlightMesh.json` (inkl. Dateiname) und die eingegebene `Client-Unicast-Adresse` bleiben bei jedem Fehler im Setup-Formular erhalten.
+
 ## 0.1.7 (2026-12-26)
 
 - `Management1.ImportSubnet` vor `Management1.ImportAppKey` in `app/mesh_transport.py` aufgerufen (ignoriert `AlreadyExists`), damit der gebundene NetKey in der `bluetooth-meshd`-Key-Datenbank vorhanden ist (`Bound net key not found`).

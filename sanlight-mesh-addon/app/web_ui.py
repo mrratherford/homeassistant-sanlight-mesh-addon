@@ -25,6 +25,7 @@ class PendingSetup:
     adapter: str
     mesh_json_raw: str
     mesh_config: MeshConfig
+    filename: str | None = None
 
 
 @dataclass(frozen=True)
@@ -195,6 +196,7 @@ def _render_setup_page(
     info: str | None = None,
     selected_adapter: str | None = None,
     require_client_address: bool = False,
+    client_address_value: str | None = None,
 ) -> str:
     adapters = runtime.list_adapters()
     if adapters:
@@ -222,17 +224,27 @@ def _render_setup_page(
     if require_client_address:
         address_prompt = (
             '<div class="alert warn">'
-            "In der hochgeladenen SANlightMesh.json wurde kein freier Provisioner "
-            "gefunden. Bitte gib eine freie Unicast-Adresse (z.B. 0x5C00) ein."
+            "In der hochgeladenen SANlightMesh.json wurde keine freie "
+            "Client-Unicast-Adresse gefunden. Bitte gib eine freie, einzigartige "
+            "Client-Unicast-Adresse (z. B. 0x5C00) ein."
             "</div>"
         )
 
     file_required = "" if runtime.pending_setup is not None else " required"
-    file_hint = (
-        '<p class="muted">Datei bereits zwischengespeichert – nur Unicast-Adresse '
-        "ergänzen oder neue Datei wählen.</p>"
-        if runtime.pending_setup is not None
-        else '<p class="muted">Export aus der SANlight Mesh App (CDB 1.0.1).</p>'
+    if runtime.pending_setup is not None:
+        cached_name = html.escape(runtime.pending_setup.filename or "SANlightMesh.json")
+        file_hint = (
+            f'<p class="muted"><strong>Geladene Datei behalten:</strong> '
+            f"<code>{cached_name}</code> – du musst sie bei einem Fehler nicht erneut "
+            "auswählen (außer du möchtest eine andere Datei hochladen).</p>"
+        )
+    else:
+        file_hint = '<p class="muted">Export aus der SANlight Mesh App (CDB 1.0.1).</p>'
+
+    addr_value_attr = (
+        f' value="{html.escape(client_address_value)}"'
+        if client_address_value
+        else ""
     )
 
     body = (
@@ -247,8 +259,18 @@ def _render_setup_page(
         '<label for="mesh_file">SANlightMesh.json</label>'
         f'<input id="mesh_file" type="file" name="mesh_file" accept=".json,application/json"{file_required}>'
         f"{file_hint}"
-        '<label for="client_address">Client Unicast-Adresse (optional, falls automatisch erkannt)</label>'
-        '<input id="client_address" type="text" name="client_address" placeholder="z.B. 0x5C00">'
+        '<label for="client_address">Client-Unicast-Adresse (optional, falls automatisch erkannt)</label>'
+        f'<input id="client_address" type="text" name="client_address"{addr_value_attr} placeholder="z. B. 0x5C00">'
+        '<p class="muted">'
+        "Die <strong>Client-Unicast-Adresse</strong> (Hex-Wert von <code>0x0001</code> "
+        "bis <code>0x7FFF</code>, z. B. <code>0x5C00</code>) ist die eigene "
+        "Bluetooth-Mesh-Adresse dieses Home-Assistant-Add-ons. "
+        "<strong>Warum sie einzigartig sein muss:</strong> Im Bluetooth Mesh darf keine "
+        "Adresse doppelt vergeben sein. Nutzt das Add-on dieselbe "
+        "Client-Unicast-Adresse wie eine Lampe, die SANlight-App oder ein anderer "
+        "Provisioner, entstehen Adress- und Sequenznummern-Kollisionen – Pakete werden "
+        "vom Replay-Schutz verworfen und die Lampen reagieren nicht mehr zuverlässig."
+        "</p>"
         '<button type="submit">Einrichtung abschließen</button>'
         "</form>"
         "</div>"
@@ -317,7 +339,7 @@ def _render_status_page(
         f"<p><strong>Mesh:</strong> {html.escape(config.mesh_name)} "
         f"(<code>{html.escape(config.mesh_uuid)}</code>)</p>"
         f"<p><strong>USB-Adapter:</strong> <code>{html.escape(state.adapter or '–')}</code> "
-        f"| <strong>Client-Adresse:</strong> <code>{addr_hex}</code></p>"
+        f"| <strong>Client-Unicast-Adresse:</strong> <code>{addr_hex}</code></p>"
         "<h3>Lampen</h3>"
         "<table><thead><tr><th>Name</th><th>Adresse</th><th>Status</th><th>Helligkeit</th></tr></thead>"
         f"<tbody>{''.join(lamp_rows) or '<tr><td colspan=4>Keine Lampen</td></tr>'}</tbody></table>"
@@ -357,33 +379,68 @@ def _render_diff_card(diff: MeshDiff) -> str:
     )
 
 
-async def _extract_upload_text(post_data: Any, field_name: str = "mesh_file") -> str | None:
+async def _extract_upload_with_name(
+    post_data: Any, field_name: str = "mesh_file"
+) -> tuple[str | None, str | None]:
     field = post_data.get(field_name)
     if field is None:
-        return None
+        return None, None
+    filename = getattr(field, "filename", None) or None
     if hasattr(field, "file"):
         raw_bytes = field.file.read()
         if isinstance(raw_bytes, bytes):
-            return raw_bytes.decode("utf-8")
-        return str(raw_bytes)
+            return raw_bytes.decode("utf-8"), filename
+        return str(raw_bytes), filename
     if isinstance(field, bytes):
-        return field.decode("utf-8")
+        return field.decode("utf-8"), filename
     if isinstance(field, str):
-        return field
-    return None
+        return field, filename
+    return None, filename
+
+
+async def _extract_upload_text(post_data: Any, field_name: str = "mesh_file") -> str | None:
+    text, _ = await _extract_upload_with_name(post_data, field_name)
+    return text
+
+
+def _format_setup_error_de(exc: Exception) -> str:
+    detail = str(exc).strip()
+    lower = detail.lower()
+    if "invalid arguments" in lower:
+        return (
+            "Start der Mesh-Bridge fehlgeschlagen: Ungültige Argumente beim Anbinden "
+            "der Client-Unicast-Adresse. Prüfe, ob eine gültige, freie und eindeutige "
+            "Client-Unicast-Adresse (z. B. 0x5C00) angegeben ist und zur bereits "
+            "importierten Node-Konfiguration passt."
+        )
+    if "bound net key not found" in lower:
+        return (
+            "Start der Mesh-Bridge fehlgeschlagen: Der zugehörige Network-Key (NetKey) "
+            "für den AppKey wurde im Bluetooth-Mesh-Speicher nicht gefunden. Bitte prüfe "
+            "die SANlightMesh.json und versuche es erneut."
+        )
+    if "already in use" in lower:
+        return (
+            "Start der Mesh-Bridge fehlgeschlagen: Der Bluetooth-Mesh-Node ist noch "
+            "belegt. Bitte warte einen Moment oder starte das Add-on neu."
+        )
+    return f"Start der Mesh-Bridge fehlgeschlagen: {detail}"
 
 
 def _parse_unicast_address(raw: str) -> int:
     cleaned = raw.strip()
     if not cleaned:
-        raise ValueError("Unicast-Adresse darf nicht leer sein.")
+        raise ValueError("Client-Unicast-Adresse darf nicht leer sein.")
     try:
         value = int(cleaned, 0)
     except ValueError as exc:
-        raise ValueError(f"Ungültige Unicast-Adresse: {cleaned!r}") from exc
+        raise ValueError(
+            f"Ungültige Client-Unicast-Adresse: {cleaned!r} (erwartet z. B. 0x5C00)."
+        ) from exc
     if not (0x0001 <= value <= 0x7FFF):
         raise ValueError(
-            f"Unicast-Adresse 0x{value:04X} liegt außerhalb des gültigen Bereichs (0x0001..0x7FFF)."
+            f"Client-Unicast-Adresse 0x{value:04X} liegt außerhalb des gültigen "
+            "Bereichs (0x0001..0x7FFF)."
         )
     return value
 
@@ -432,27 +489,19 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
     async def handle_setup(request: web.Request) -> web.Response:
         post_data = await request.post()
         raw_adapter = str(post_data.get("adapter") or "")
-        try:
-            adapter = validate_dedicated_adapter(raw_adapter)
-        except ValueError as exc:
-            return web.Response(
-                text=_render_setup_page(
-                    runtime,
-                    error=f"Ungültiger Bluetooth-Adapter: {exc}",
-                    selected_adapter=raw_adapter,
-                ),
-                status=400,
-                content_type="text/html",
-            )
+        raw_client_addr = str(post_data.get("client_address") or "").strip()
 
         try:
-            uploaded_raw = await _extract_upload_text(post_data, "mesh_file")
+            uploaded_raw, uploaded_name = await _extract_upload_with_name(
+                post_data, "mesh_file"
+            )
         except UnicodeDecodeError:
             return web.Response(
                 text=_render_setup_page(
                     runtime,
                     error="Die hochgeladene SANlightMesh.json ist kein gültiges UTF-8.",
-                    selected_adapter=adapter,
+                    selected_adapter=raw_adapter,
+                    client_address_value=raw_client_addr,
                 ),
                 status=400,
                 content_type="text/html",
@@ -460,6 +509,7 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
 
         if uploaded_raw is not None and uploaded_raw.strip():
             mesh_raw = uploaded_raw
+            mesh_filename = uploaded_name
             try:
                 mesh_config = parse_sanlight_mesh_json(mesh_raw)
             except MeshParseError as exc:
@@ -467,7 +517,8 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
                     text=_render_setup_page(
                         runtime,
                         error=f"Ungültige SANlightMesh.json: {exc}",
-                        selected_adapter=adapter,
+                        selected_adapter=raw_adapter,
+                        client_address_value=raw_client_addr,
                     ),
                     status=400,
                     content_type="text/html",
@@ -475,18 +526,45 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
         elif runtime.pending_setup is not None:
             mesh_raw = runtime.pending_setup.mesh_json_raw
             mesh_config = runtime.pending_setup.mesh_config
+            mesh_filename = runtime.pending_setup.filename
         else:
+            mesh_raw = None
+            mesh_config = None
+            mesh_filename = None
+
+        try:
+            adapter = validate_dedicated_adapter(raw_adapter)
+        except ValueError as exc:
+            if mesh_raw is not None and mesh_config is not None:
+                runtime.pending_setup = PendingSetup(
+                    adapter=raw_adapter,
+                    mesh_json_raw=mesh_raw,
+                    mesh_config=mesh_config,
+                    filename=mesh_filename,
+                )
             return web.Response(
                 text=_render_setup_page(
                     runtime,
-                    error="Bitte eine gültige SANlightMesh.json hochladen.",
-                    selected_adapter=adapter,
+                    error=f"Ungültiger Bluetooth-Adapter: {exc}",
+                    selected_adapter=raw_adapter,
+                    client_address_value=raw_client_addr,
                 ),
                 status=400,
                 content_type="text/html",
             )
 
-        raw_client_addr = str(post_data.get("client_address") or "").strip()
+        if mesh_raw is None or mesh_config is None:
+            return web.Response(
+                text=_render_setup_page(
+                    runtime,
+                    error="Bitte eine gültige SANlightMesh.json hochladen.",
+                    selected_adapter=adapter,
+                    client_address_value=raw_client_addr,
+                ),
+                status=400,
+                content_type="text/html",
+            )
+
         if raw_client_addr:
             try:
                 client_address = _parse_unicast_address(raw_client_addr)
@@ -495,6 +573,7 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
                     adapter=adapter,
                     mesh_json_raw=mesh_raw,
                     mesh_config=mesh_config,
+                    filename=mesh_filename,
                 )
                 return web.Response(
                     text=_render_setup_page(
@@ -502,6 +581,7 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
                         error=str(exc),
                         selected_adapter=adapter,
                         require_client_address=True,
+                        client_address_value=raw_client_addr,
                     ),
                     status=400,
                     content_type="text/html",
@@ -514,12 +594,14 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
                 adapter=adapter,
                 mesh_json_raw=mesh_raw,
                 mesh_config=mesh_config,
+                filename=mesh_filename,
             )
             return web.Response(
                 text=_render_setup_page(
                     runtime,
                     selected_adapter=adapter,
                     require_client_address=True,
+                    client_address_value=raw_client_addr,
                 ),
                 status=200,
                 content_type="text/html",
@@ -534,12 +616,14 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
                 adapter=adapter,
                 mesh_json_raw=mesh_raw,
                 mesh_config=mesh_config,
+                filename=mesh_filename,
             )
             return web.Response(
                 text=_render_setup_page(
                     runtime,
-                    error=f"Start der Mesh-Bridge fehlgeschlagen: {exc}",
+                    error=_format_setup_error_de(exc),
                     selected_adapter=adapter,
+                    client_address_value=raw_client_addr,
                 ),
                 status=500,
                 content_type="text/html",

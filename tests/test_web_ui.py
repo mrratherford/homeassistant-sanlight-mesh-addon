@@ -328,3 +328,40 @@ async def test_reimport_endpoints_use_prg_redirect_to_root(tmp_path: Path) -> No
         confirm_resp = await client.post("/reimport/confirm", allow_redirects=False)
         assert confirm_resp.status == 302
         assert confirm_resp.headers["Location"] == "../"
+
+
+@pytest.mark.asyncio
+async def test_setup_error_keeps_json_and_explains_client_unicast_address(
+    tmp_path: Path,
+) -> None:
+    store = PersistentStateStore(tmp_path / "data")
+    runtime = _FakeRuntime(store)
+
+    async def _fail_invalid_args(*_args, **_kwargs) -> None:
+        raise RuntimeError("Invalid arguments")
+
+    runtime.apply_setup = _fail_invalid_args  # type: ignore[method-assign]
+    app = create_web_app(runtime)
+    raw_json = FIXTURE_PATH.read_text(encoding="utf-8")
+
+    async with TestClient(TestServer(app)) as client:
+        form = FormData()
+        form.add_field("adapter", "hci1")
+        form.add_field(
+            "mesh_file",
+            raw_json,
+            filename="SANlightMesh_Test.json",
+            content_type="application/json",
+        )
+        form.add_field("client_address", "0x5C09")
+        resp = await client.post("/setup", data=form)
+        body = await resp.text()
+
+        assert resp.status == 500
+        assert "Invalid arguments" not in body
+        assert "Client-Unicast-Adresse" in body
+        assert "einzigartig" in body.lower()
+        assert "SANlightMesh_Test.json" in body
+        assert 'value="0x5C09"' in body
+        assert runtime.pending_setup is not None
+        assert runtime.pending_setup.filename == "SANlightMesh_Test.json"
