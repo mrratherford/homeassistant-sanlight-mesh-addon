@@ -180,14 +180,14 @@ def test_bluez_mesh_transport_implements_protocol_and_sends_and_receives(
     call_args = mock_node.call_send.call_args.args
     assert call_args[1] == 0x0002
     assert call_args[2] == 0
-    assert call_args[4] == bytes([0xC1, 0x8B, 0x0A, 50])
+    assert call_args[4] == bytes([0xC6, 0x8B, 0x0A, 50])
 
     # Simulate incoming status frame via Element1 MessageReceived handler
     transport.handle_message_received(
         source=0x0002,
         key_index=0,
         destination=0x5C00,
-        data=bytes([0xC3, 0x8B, 0x0A, 75]),
+        data=bytes([0xC9, 0x8B, 0x0A, 75]),
     )
     assert received == [(0x0002, OP_STATUS, bytes([75]))]
 

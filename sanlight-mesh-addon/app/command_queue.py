@@ -13,6 +13,7 @@ from app.sanlight_protocol import (
     decode_status_message,
     encode_get_status,
     encode_set_brightness,
+    is_set_brightness_ack,
 )
 
 
@@ -72,7 +73,7 @@ class CommandQueue:
         self._lock = asyncio.Lock()
         self._addr_locks: dict[int, asyncio.Lock] = {}
         self._states: dict[int, LampRuntimeState] = {}
-        self._waiters: dict[int, asyncio.Future[SanlightStatus]] = {}
+        self._waiters: dict[int, asyncio.Future[SanlightStatus | None]] = {}
 
         self._transport.set_message_callback(self._handle_incoming_message)
 
@@ -101,6 +102,16 @@ class CommandQueue:
     def _handle_incoming_message(
         self, src_address: int, opcode: int, payload: bytes
     ) -> None:
+        if is_set_brightness_ack(src_address, opcode):
+            state = self.get_lamp_state(src_address)
+            state.online = True
+            state.consecutive_failures = 0
+            state.last_seen = time.monotonic()
+            waiter = self._waiters.get(src_address)
+            if waiter is not None and not waiter.done():
+                waiter.set_result(None)
+            return
+
         status = decode_status_message(src_address, opcode, payload)
         if status is None:
             return
@@ -116,19 +127,20 @@ class CommandQueue:
 
     async def _send_and_wait(
         self, addr: int, opcode: int, payload: bytes
-    ) -> SanlightStatus | None:
+    ) -> tuple[bool, SanlightStatus | None]:
         loop = asyncio.get_running_loop()
         attempts = 1 + self._retry_count
         addr_lock = self._addr_locks.setdefault(addr, asyncio.Lock())
 
         async with addr_lock:
             for attempt in range(attempts):
-                waiter: asyncio.Future[SanlightStatus] = loop.create_future()
+                waiter: asyncio.Future[SanlightStatus | None] = loop.create_future()
                 try:
                     async with self._lock:
                         self._waiters[addr] = waiter
                         await self._transport.send_vendor_message(addr, opcode, payload)
-                    return await asyncio.wait_for(waiter, timeout=self._ack_timeout)
+                    status = await asyncio.wait_for(waiter, timeout=self._ack_timeout)
+                    return True, status
                 except Exception:
                     pass
                 finally:
@@ -139,16 +151,34 @@ class CommandQueue:
                     await asyncio.sleep(self._retry_backoff)
 
             self._record_failure(addr)
-            return None
+            return False, None
 
     async def set_brightness(self, addr: int, pct: int) -> bool:
         """Set lamp brightness at ``addr`` with serialized retries.
 
-        Returns ``True`` if an acknowledgment status was received, ``False`` otherwise.
+        Returns ``True`` if an acknowledgment (0xC70A8B) or status (0xC90A8B)
+        was received, ``False`` otherwise.
         """
         opcode, payload = encode_set_brightness(pct)
-        status = await self._send_and_wait(addr, opcode, payload)
-        return status is not None
+        acked, status = await self._send_and_wait(addr, opcode, payload)
+        if acked and status is None:
+            normalized = payload[0]
+            self._apply_status(
+                SanlightStatus(
+                    unicast_address=addr,
+                    is_on=normalized > 0,
+                    brightness=normalized,
+                )
+            )
+            if self._on_status is not None:
+                self._on_status(
+                    SanlightStatus(
+                        unicast_address=addr,
+                        is_on=normalized > 0,
+                        brightness=normalized,
+                    )
+                )
+        return acked
 
     async def poll_lamp(self, addr: int) -> SanlightStatus | None:
         """Query lamp status at ``addr`` with serialized retries.
@@ -156,4 +186,5 @@ class CommandQueue:
         Returns ``SanlightStatus`` on success, or ``None`` if all attempts timed out.
         """
         opcode, payload = encode_get_status()
-        return await self._send_and_wait(addr, opcode, payload)
+        _acked, status = await self._send_and_wait(addr, opcode, payload)
+        return status

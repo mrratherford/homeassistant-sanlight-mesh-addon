@@ -14,11 +14,13 @@ from app.dimming import normalize_brightness
 SANLIGHT_COMPANY_ID = 0x0A8B
 SANLIGHT_VENDOR_MODEL_ID = 0x0A8B0001
 
-# 3-octet Bluetooth Mesh vendor opcodes: bits 7..6 = 0b11 (0xC0..0xFF)
-# followed by 2-byte Company ID (0x0A8B = SANlight GmbH).
-OP_SET_BRIGHTNESS = 0xC10A8B
-OP_GET_STATUS = 0xC20A8B
-OP_STATUS = 0xC30A8B
+# Verified 3-octet Bluetooth Mesh vendor opcodes from Nibbels/sanlight-mesh-mqtt-gateway:
+# bits 7..6 = 0b11 (0xC0..0xFF) | 6-bit opcode, followed by Company ID 0x0A8B (SANlight GmbH).
+# On the wire: [0xC0 | op, 0x8B, 0x0A] (little-endian Company ID).
+OP_SET_BRIGHTNESS = 0xC60A8B  # 0x06: SetMaxBrightness (0 = off, 20..100 = %)
+OP_SET_BRIGHTNESS_STATUS = 0xC70A8B  # 0x07: SetMaxBrightnessStatus (ACK to Set)
+OP_GET_STATUS = 0xC80A8B  # 0x08: GetMaxBrightness
+OP_STATUS = 0xC90A8B  # 0x09: GetMaxBrightnessStatus (1 byte: 0..100)
 
 MAX_UNICAST_ADDRESS = 0x7FFF
 
@@ -53,6 +55,13 @@ def encode_status_message(brightness: int) -> tuple[int, bytes]:
     """Encode a vendor status payload for a given brightness percentage."""
     normalized = normalize_brightness(brightness)
     return OP_STATUS, bytes([normalized])
+
+
+def is_set_brightness_ack(src_address: int, opcode: int) -> bool:
+    """Return ``True`` if the incoming message is a SetMaxBrightness ACK (0x07)."""
+    if isinstance(src_address, bool) or not (1 <= src_address <= MAX_UNICAST_ADDRESS):
+        return False
+    return opcode == OP_SET_BRIGHTNESS_STATUS
 
 
 def decode_status_message(

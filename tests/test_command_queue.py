@@ -11,6 +11,7 @@ from app.command_queue import CommandQueue, LampRuntimeState, MeshTransport
 from app.sanlight_protocol import (
     OP_GET_STATUS,
     OP_SET_BRIGHTNESS,
+    OP_SET_BRIGHTNESS_STATUS,
     SanlightStatus,
     encode_status_message,
 )
@@ -257,3 +258,26 @@ async def test_transport_exception_retries_and_records_failure() -> None:
     assert calls == 6
     assert queue.get_lamp_state(0x0002).consecutive_failures == 2
     assert queue.get_lamp_state(0x0002).online is False
+
+
+@pytest.mark.asyncio
+async def test_set_brightness_accepts_set_max_status_ack() -> None:
+    transport = FakeMeshTransport()
+    observed: list[SanlightStatus] = []
+
+    def handler(dst: int, opcode: int, payload: bytes) -> tuple[int, bytes] | None:
+        if opcode == OP_SET_BRIGHTNESS:
+            return OP_SET_BRIGHTNESS_STATUS, b""
+        return None
+
+    transport.auto_responder = handler
+    queue = CommandQueue(transport, on_status=observed.append)
+
+    assert await queue.set_brightness(0x0002, 65) is True
+    state = queue.get_lamp_state(0x0002)
+    assert state.online is True
+    assert state.is_on is True
+    assert state.brightness == 65
+    assert state.consecutive_failures == 0
+    assert state.last_seen is not None
+    assert observed == [SanlightStatus(unicast_address=0x0002, is_on=True, brightness=65)]
