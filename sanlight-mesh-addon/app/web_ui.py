@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import html
+import logging
 from typing import Any, Protocol
 
 from aiohttp import web
@@ -13,6 +14,8 @@ from app.config import PersistentStateStore, validate_dedicated_adapter
 from app.mesh_cdb import MeshConfig, MeshParseError, parse_sanlight_mesh_json
 from app.mesh_diff import MeshDiff, compute_mesh_diff, format_diff_summary_de
 from app.mesh_transport import HciAdapterInfo
+
+_LOGGER = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -526,6 +529,7 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
         try:
             await runtime.apply_setup(adapter, mesh_raw, mesh_config, client_address)
         except Exception as exc:
+            _LOGGER.exception("Start der Mesh-Bridge fehlgeschlagen")
             runtime.pending_setup = PendingSetup(
                 adapter=adapter,
                 mesh_json_raw=mesh_raw,

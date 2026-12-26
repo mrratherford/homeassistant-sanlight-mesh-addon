@@ -414,14 +414,17 @@ class BluezMeshTransport:
         mesh_storage = self._state_store.data_dir / "bluetooth-mesh"
         mesh_storage.mkdir(parents=True, exist_ok=True)
         meshd_bin = shutil.which("bluetooth-meshd") or "/usr/lib/bluetooth/bluetooth-meshd"
-        self._meshd_process = await asyncio.create_subprocess_exec(
+        meshd_args = [
             meshd_bin,
             "--nodetach",
             "--storage",
             str(mesh_storage),
             "--io",
             f"generic:{hci_index}",
-        )
+        ]
+        if logging.getLogger().isEnabledFor(logging.DEBUG):
+            meshd_args.append("--debug")
+        self._meshd_process = await asyncio.create_subprocess_exec(*meshd_args)
 
         deadline = asyncio.get_running_loop().time() + 10.0
         while asyncio.get_running_loop().time() < deadline:
@@ -456,6 +459,7 @@ class BluezMeshTransport:
 
         if token_path.is_file():
             token = int(token_path.read_text(encoding="utf-8").strip(), 16)
+            _LOGGER.info("Attaching to existing BlueZ Mesh node (token=0x%016x)", token)
             node_path, _ = await network.call_attach(APP_ROOT_PATH, token)
         else:
             loop = asyncio.get_running_loop()
@@ -463,6 +467,7 @@ class BluezMeshTransport:
             node_uuid = uuid.UUID(self._config.mesh_uuid).bytes
             dev_key = os.urandom(16)
             net_key = bytes.fromhex(self._config.net_key)
+            _LOGGER.info("Importing BlueZ Mesh node (client=0x%04X)", self.client_address)
             await network.call_import(
                 APP_ROOT_PATH,
                 node_uuid,
@@ -476,6 +481,9 @@ class BluezMeshTransport:
             token = await asyncio.wait_for(self._app_iface.join_future, timeout=10.0)
             token_path.parent.mkdir(parents=True, exist_ok=True)
             token_path.write_text(f"{token:016x}\n", encoding="utf-8")
+            _LOGGER.info("BlueZ Mesh Import complete (token=0x%016x), attaching", token)
+            # Allow JoinComplete D-Bus reply to flush before calling Attach.
+            await asyncio.sleep(0.2)
             node_path, _ = await network.call_attach(APP_ROOT_PATH, token)
 
         node_introspection = await self._bus.introspect(BLUEZ_MESH_SERVICE, node_path)

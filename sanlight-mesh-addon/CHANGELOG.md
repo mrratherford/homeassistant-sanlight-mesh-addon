@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.6 (2026-12-26)
+
+- Bei fehlgeschlagenem `transport.start()` wird `transport.stop()` jetzt zuverlässig aufgerufen, damit `bluetooth-meshd` den Node nicht mit `The node is already in use` blockiert.
+- Fehler beim Setup (`POST /setup`) werden nun inkl. Traceback geloggt; bei `log_level: debug` wird `bluetooth-meshd` mit `--debug` gestartet.
+- Kurze Pause (`0.2 s`) zwischen `JoinComplete` und `Attach()`, damit die D-Bus-Antwort von `JoinComplete` vorher gesendet wird.
+
 ## 0.1.5 (2026-12-26)
 
 - `org.bluez.mesh.Application1` auf den Kind-Pfad `/org/sanlight/mesh/application` unterhalb von `APP_ROOT_PATH` (`/org/sanlight/mesh`) verschoben, damit `dbus-fast`'s `ObjectManager.GetManagedObjects` sowohl `Application1` als auch `Element1` zurückgibt (`Interface org.bluez.mesh.Application1 not found`).

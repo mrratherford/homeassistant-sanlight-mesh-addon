@@ -241,7 +241,11 @@ class AddonRuntime:
             client_address=client_address,
             state_store=self.state_store,
         )
-        await transport.start()
+        try:
+            await transport.start()
+        except Exception:
+            await transport.stop()
+            raise
 
         command_queue = CommandQueue(
             transport=transport,
