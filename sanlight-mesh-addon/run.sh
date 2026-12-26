@@ -7,6 +7,13 @@ STATE_FILE="${DATA_DIR}/state.json"
 
 mkdir -p "${DATA_DIR}" "${MESH_STORAGE_DIR}" /run/dbus
 
+# Load kernel AF_ALG / AES crypto modules required by bluetooth-meshd.
+if command -v modprobe >/dev/null 2>&1; then
+  for mod in crypto_user algif_hash algif_skcipher algif_aead ecb cmac ccm; do
+    modprobe "${mod}" 2>/dev/null || echo "Note: kernel module '${mod}' could not be loaded (may be built-in or absent)."
+  done
+fi
+
 if [[ ! -S /run/dbus/system_bus_socket ]]; then
   dbus-daemon --system --fork
 fi

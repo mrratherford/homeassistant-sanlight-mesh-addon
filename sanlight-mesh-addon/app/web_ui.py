@@ -523,7 +523,23 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
             )
 
         runtime.pending_setup = None
-        await runtime.apply_setup(adapter, mesh_raw, mesh_config, client_address)
+        try:
+            await runtime.apply_setup(adapter, mesh_raw, mesh_config, client_address)
+        except Exception as exc:
+            runtime.pending_setup = PendingSetup(
+                adapter=adapter,
+                mesh_json_raw=mesh_raw,
+                mesh_config=mesh_config,
+            )
+            return web.Response(
+                text=_render_setup_page(
+                    runtime,
+                    error=f"Start der Mesh-Bridge fehlgeschlagen: {exc}",
+                    selected_adapter=adapter,
+                ),
+                status=500,
+                content_type="text/html",
+            )
         _set_flash(
             runtime,
             "info",

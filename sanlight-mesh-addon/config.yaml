@@ -1,6 +1,6 @@
 name: SANlight Evo 5 Bluetooth Mesh
 description: Bridges SANlight Evo 5 Bluetooth Mesh dimmers via a dedicated USB Bluetooth adapter to Home Assistant MQTT Auto-Discovery.
-version: "0.1.0"
+version: "0.1.1"
 slug: sanlight_mesh
 init: false
 arch:
@@ -14,6 +14,7 @@ services:
 privileged:
   - NET_ADMIN
   - SYS_ADMIN
+kernel_modules: true
 udev: true
 options:
   poll_interval_seconds: 45

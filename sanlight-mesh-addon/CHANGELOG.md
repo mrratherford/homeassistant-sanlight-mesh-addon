@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (2026-12-26)
+
+- `kernel_modules: true` und `kmod` ergänzt sowie automatisches Laden der von `bluetooth-meshd` benötigten Kernel-Crypto-Module (`crypto_user`, `algif_hash`, `algif_skcipher`, `algif_aead`, `ecb`, `cmac`, `ccm`) in `run.sh`.
+- Fehler beim Start der Mesh-Bridge während `POST /setup` werden jetzt abgefangen und verständlich in der Ingress-Weboberfläche angezeigt (statt rohem `500 Internal Server Error`).
+
 ## 0.1.0 (2026-12-26)
 
 - Erste Version des lokalen Home Assistant OS Add-ons `SANlight Evo 5 Bluetooth Mesh`.

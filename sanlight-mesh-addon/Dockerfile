@@ -4,7 +4,8 @@ RUN apk add --no-cache \
     bash \
     bluez \
     bluez-deprecated \
-    dbus
+    dbus \
+    kmod
 
 WORKDIR /app
 
