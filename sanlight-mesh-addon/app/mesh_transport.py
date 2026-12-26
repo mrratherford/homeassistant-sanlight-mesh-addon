@@ -152,6 +152,31 @@ def _discover_sysfs_adapters(sysfs_root: Path) -> list[HciAdapterInfo]:
     return adapters
 
 
+def list_all_bluetooth_adapters(
+    sysfs_root: Path | str = Path("/sys/class/bluetooth"),
+    hciconfig_output: str | None = None,
+) -> list[HciAdapterInfo]:
+    """Return all discovered local Bluetooth HCI adapters (USB and onboard)."""
+    if hciconfig_output is not None:
+        raw_adapters = parse_hciconfig_output(hciconfig_output)
+    else:
+        raw_adapters = _discover_sysfs_adapters(Path(sysfs_root))
+        if not raw_adapters and Path(sysfs_root) == Path("/sys/class/bluetooth"):
+            try:
+                proc = subprocess.run(
+                    ["hciconfig"],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                    check=False,
+                )
+                if proc.returncode == 0 and proc.stdout:
+                    raw_adapters = parse_hciconfig_output(proc.stdout)
+            except OSError:
+                pass
+    return sorted(raw_adapters, key=lambda item: item.name)
+
+
 def list_dedicated_usb_adapters(
     sysfs_root: Path | str = Path("/sys/class/bluetooth"),
     hciconfig_output: str | None = None,

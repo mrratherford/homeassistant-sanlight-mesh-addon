@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.18 (2026-12-26)
+
+- Listet alle erkannten lokalen Bluetooth-Adapter (`USB` vs. `Intern/UART/SDIO`) mit MAC-Adresse auf Setup- und Statusseite auf.
+- Bietet im Setup-Dropdown nur USB-Adapter zur Auswahl an und warnt deutlich, falls Linux den USB-Dongle als `hci0` und den internen Bluetooth-Chip als `hci1` nummeriert hat.
+
 ## 0.1.17 (2026-12-26)
 
 - Gruppen-Verfügbarkeit und -Zustand (`online`/`offline`, `ON`/`OFF`, Durchschnitts-Helligkeit) werden jetzt automatisch aktualisiert, sobald eine zugehörige Lampe ihren Status oder ihre Verfügbarkeit meldet (Gruppen bleiben nicht mehr auf `unavailable`).

@@ -24,6 +24,7 @@ from app.mesh_diff import MeshDiff
 from app.mesh_transport import (
     BluezMeshTransport,
     HciAdapterInfo,
+    list_all_bluetooth_adapters,
     list_dedicated_usb_adapters,
 )
 from app.mqtt_bridge import MqttBridge
@@ -211,6 +212,10 @@ class AddonRuntime:
     def list_adapters(self) -> list[HciAdapterInfo]:
         """Return available dedicated USB Bluetooth adapters."""
         return list_dedicated_usb_adapters()
+
+    def list_all_adapters(self) -> list[HciAdapterInfo]:
+        """Return all local Bluetooth adapters (USB and onboard)."""
+        return list_all_bluetooth_adapters()
 
     def _on_mesh_status(self, status: SanlightStatus) -> None:
         if self.mqtt_bridge is not None:

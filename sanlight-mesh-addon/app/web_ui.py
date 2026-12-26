@@ -189,6 +189,39 @@ def _render_alert(kind: str, message: str | None) -> str:
     return f'<div class="alert {html.escape(kind)}">{html.escape(message)}</div>'
 
 
+def _get_all_adapters(runtime: WebRuntime) -> list[HciAdapterInfo]:
+    fn = getattr(runtime, "list_all_adapters", None)
+    if callable(fn):
+        return list(fn())
+    return runtime.list_adapters()
+
+
+def _format_adapter_label(adapter: HciAdapterInfo) -> str:
+    mac_part = f" ({adapter.address})" if adapter.address else ""
+    bus_label = "USB" if adapter.is_usb else f"Intern/{adapter.bus.upper()} – von HA genutzt"
+    return f"{adapter.name}{mac_part} — {bus_label}"
+
+
+def _render_adapter_overview(all_adapters: list[HciAdapterInfo]) -> str:
+    if not all_adapters:
+        return ""
+    rows = []
+    for a in all_adapters:
+        typ = "USB (dediziert geeignet)" if a.is_usb else f"Intern/{a.bus.upper()} (für HA reserviert)"
+        rows.append(
+            "<tr>"
+            f"<td><code>{html.escape(a.name)}</code></td>"
+            f"<td><code>{html.escape(a.address or '–')}</code></td>"
+            f"<td>{html.escape(typ)}</td>"
+            "</tr>"
+        )
+    return (
+        "<h3>Erkannte Bluetooth-Adapter</h3>"
+        "<table><thead><tr><th>Adapter</th><th>MAC-Adresse</th><th>Typ</th></tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody></table>"
+    )
+
+
 def _render_setup_page(
     runtime: WebRuntime,
     *,
@@ -199,23 +232,37 @@ def _render_setup_page(
     client_address_value: str | None = None,
 ) -> str:
     adapters = runtime.list_adapters()
-    if adapters:
+    all_adapters = _get_all_adapters(runtime)
+    swapped_hint = ""
+    usb_on_hci0 = any(a.name.lower() == "hci0" and a.is_usb for a in all_adapters)
+    onboard_not_hci0 = any(a.name.lower() != "hci0" and not a.is_usb for a in all_adapters)
+    if usb_on_hci0 or onboard_not_hci0:
+        swapped_hint = (
+            '<div class="alert warn">'
+            "<strong>Hinweis zur Adapter-Reihenfolge:</strong> Linux hat einen "
+            "USB-Dongle als <code>hci0</code> und/oder den internen Bluetooth-Chip "
+            "als <code>hci1</code> erkannt. Wähle nicht den internen Chip aus, "
+            "sonst verlieren andere Home-Assistant-Bluetooth-Geräte die Verbindung."
+            "</div>"
+        )
+
+    selectable = [a for a in all_adapters if a.is_usb] if all_adapters else adapters
+    if selectable:
         options_html = "\n".join(
             (
                 f'<option value="{html.escape(a.name)}"'
                 f'{" selected" if a.name == selected_adapter else ""}>'
-                f"{html.escape(a.name)}"
-                f"{f' ({html.escape(a.address)})' if a.address else ''}"
+                f"{html.escape(_format_adapter_label(a))}"
                 f"</option>"
             )
-            for a in adapters
+            for a in selectable
         )
         adapter_input = f'<select id="adapter" name="adapter">{options_html}</select>'
     else:
         adapter_input = (
             '<div class="alert warn">Kein dedizierter USB-Bluetooth-Adapter gefunden '
-            "(hci0 ist für Home Assistant reserviert). Bitte USB-Stick einstecken oder "
-            "Adapternamen manuell eingeben.</div>"
+            "(der interne Chip ist für Home Assistant reserviert). Bitte USB-Stick "
+            "einstecken oder Adapternamen manuell eingeben.</div>"
             '<input id="adapter" type="text" name="adapter" '
             f'value="{html.escape(selected_adapter or "hci1")}" placeholder="z.B. hci1">'
         )
@@ -250,10 +297,12 @@ def _render_setup_page(
     body = (
         _render_alert("error", error)
         + _render_alert("info", info)
+        + swapped_hint
         + address_prompt
         + '<div class="card">'
         "<h2>Ersteinrichtung</h2>"
-        '<form action="./setup" method="post" enctype="multipart/form-data">'
+        + _render_adapter_overview(all_adapters)
+        + '<form action="./setup" method="post" enctype="multipart/form-data">'
         '<label for="adapter">Dedizierter USB-Bluetooth-Adapter (nicht hci0)</label>'
         f"{adapter_input}"
         '<label for="mesh_file">SANlightMesh.json</label>'
@@ -358,7 +407,8 @@ def _render_status_page(
         "<h3>Gruppen</h3>"
         "<table><thead><tr><th>Name</th><th>Gruppenadresse</th><th>Lampen</th></tr></thead>"
         f"<tbody>{''.join(group_rows) or '<tr><td colspan=3>Keine Gruppen</td></tr>'}</tbody></table>"
-        "</div>"
+        + _render_adapter_overview(_get_all_adapters(runtime))
+        + "</div>"
         + staged_section
         + '<div class="card">'
         "<h2>SANlightMesh.json neu importieren</h2>"
