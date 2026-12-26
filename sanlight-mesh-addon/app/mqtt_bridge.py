@@ -234,6 +234,14 @@ class MqttBridge:
         )
         self._mqtt.publish(state_topic, payload, retain=True)
 
+    def publish_lamp_availability(self, addr: int, available: bool) -> None:
+        """Publish only the availability topic for a single lamp."""
+        self._mqtt.publish(
+            _lamp_availability_topic(addr),
+            "online" if available else "offline",
+            retain=True,
+        )
+
     def publish_lamp_state(
         self, addr: int, is_on: bool, brightness: int, available: bool
     ) -> None:
@@ -295,12 +303,15 @@ class MqttBridge:
             return True, target_pct
 
         runtime = self._command_queue.get_lamp_state(addr)
-        self.publish_lamp_state(
-            addr,
-            is_on=runtime.is_on,
-            brightness=runtime.brightness,
-            available=runtime.online,
-        )
+        if runtime.last_seen is not None:
+            self.publish_lamp_state(
+                addr,
+                is_on=runtime.is_on,
+                brightness=runtime.brightness,
+                available=runtime.online,
+            )
+        elif not runtime.online:
+            self.publish_lamp_availability(addr, available=False)
         return False, target_pct
 
     async def handle_command_message(self, topic: str, payload: str) -> None:

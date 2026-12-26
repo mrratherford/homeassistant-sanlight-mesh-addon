@@ -282,20 +282,29 @@ class AddonRuntime:
 
     async def _polling_loop(self) -> None:
         while True:
-            config = self.mesh_config
-            queue = self.command_queue
-            bridge = self.mqtt_bridge
-            if config is not None and queue is not None and bridge is not None:
-                for lamp in config.lamps:
-                    status = await queue.poll_lamp(lamp.unicast_address)
-                    if status is None:
-                        runtime = queue.get_lamp_state(lamp.unicast_address)
-                        bridge.publish_lamp_state(
-                            lamp.unicast_address,
-                            is_on=runtime.is_on,
-                            brightness=runtime.brightness,
-                            available=runtime.online,
-                        )
+            try:
+                config = self.mesh_config
+                queue = self.command_queue
+                bridge = self.mqtt_bridge
+                if config is not None and queue is not None and bridge is not None:
+                    for lamp in config.lamps:
+                        status = await queue.poll_lamp(lamp.unicast_address)
+                        if status is None:
+                            runtime = queue.get_lamp_state(lamp.unicast_address)
+                            if runtime.last_seen is not None:
+                                bridge.publish_lamp_state(
+                                    lamp.unicast_address,
+                                    is_on=runtime.is_on,
+                                    brightness=runtime.brightness,
+                                    available=runtime.online,
+                                )
+                            elif not runtime.online:
+                                bridge.publish_lamp_availability(
+                                    lamp.unicast_address,
+                                    available=False,
+                                )
+            except Exception:
+                _LOGGER.exception("Unhandled error during polling cycle")
             await asyncio.sleep(self.options.poll_interval_seconds)
 
     async def apply_setup(
@@ -305,13 +314,13 @@ class AddonRuntime:
         mesh_config: MeshConfig,
         client_address: int,
     ) -> None:
-        """Persist initial configuration and start mesh/MQTT runtime."""
+        """Start mesh/MQTT runtime and persist configuration only on success."""
+        await self._start_mesh_pipeline(adapter, mesh_config, client_address)
         state = self.state_store.load()
         state.adapter = adapter
         state.mesh_json_raw = mesh_json_raw
         state.client_unicast_address = client_address
         self.state_store.save(state)
-        await self._start_mesh_pipeline(adapter, mesh_config, client_address)
 
     async def apply_reimport(
         self,

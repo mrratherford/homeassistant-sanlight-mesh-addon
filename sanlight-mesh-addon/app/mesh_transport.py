@@ -8,6 +8,8 @@ import logging
 import os
 from pathlib import Path
 import re
+import shutil
+import struct
 import subprocess
 import uuid
 
@@ -298,7 +300,9 @@ class _MeshElement(ServiceInterface):
 
 def _encode_opcode(opcode: int) -> bytes:
     if opcode >= 0xC00000:
-        return opcode.to_bytes(3, "big")
+        op_byte = (opcode >> 16) & 0xFF
+        cid = opcode & 0xFFFF
+        return bytes([op_byte, cid & 0xFF, (cid >> 8) & 0xFF])
     if opcode >= 0x8000:
         return opcode.to_bytes(2, "big")
     return opcode.to_bytes(1, "big")
@@ -311,7 +315,8 @@ def _decode_opcode_and_payload(data: bytes) -> tuple[int, bytes] | None:
     if (first & 0xC0) == 0xC0:
         if len(data) < 3:
             return None
-        return int.from_bytes(data[:3], "big"), data[3:]
+        cid = data[1] | (data[2] << 8)
+        return (first << 16) | cid, data[3:]
     if (first & 0x80) == 0x80:
         if len(data) < 2:
             return None
@@ -407,8 +412,9 @@ class BluezMeshTransport:
 
         mesh_storage = self._state_store.data_dir / "bluetooth-mesh"
         mesh_storage.mkdir(parents=True, exist_ok=True)
+        meshd_bin = shutil.which("bluetooth-meshd") or "/usr/lib/bluetooth/bluetooth-meshd"
         self._meshd_process = await asyncio.create_subprocess_exec(
-            "bluetooth-meshd",
+            meshd_bin,
             "--nodetach",
             "--config",
             str(mesh_storage),
@@ -486,6 +492,28 @@ class BluezMeshTransport:
         except DBusError as exc:
             if "AlreadyExists" not in (exc.type or "") and "AlreadyExists" not in str(exc):
                 raise
+
+        bind_payload = _encode_opcode(0x803D) + struct.pack(
+            "<HHHH",
+            self.client_address,
+            self._config.app_key_index,
+            0x0A8B,
+            0x0001,
+        )
+        try:
+            await self._node_iface.call_dev_key_send(  # type: ignore[attr-defined]
+                self._element_path,
+                self.client_address,
+                True,
+                self._config.net_key_index,
+                {},
+                bind_payload,
+            )
+        except DBusError as exc:
+            _LOGGER.warning(
+                "ConfigModelAppBind via DevKeySend failed (may already be bound): %s",
+                exc,
+            )
 
     async def stop(self) -> None:
         """Disconnect from the system D-Bus and terminate any managed daemon."""

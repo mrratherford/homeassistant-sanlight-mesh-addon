@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import struct
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from dbus_fast import DBusError, ErrorType, Variant
@@ -179,14 +180,14 @@ def test_bluez_mesh_transport_implements_protocol_and_sends_and_receives(
     call_args = mock_node.call_send.call_args.args
     assert call_args[1] == 0x0002
     assert call_args[2] == 0
-    assert call_args[4] == bytes([0xC1, 0x0A, 0x8B, 50])
+    assert call_args[4] == bytes([0xC1, 0x8B, 0x0A, 50])
 
     # Simulate incoming status frame via Element1 MessageReceived handler
     transport.handle_message_received(
         source=0x0002,
         key_index=0,
         destination=0x5C00,
-        data=bytes([0xC3, 0x0A, 0x8B, 75]),
+        data=bytes([0xC3, 0x8B, 0x0A, 75]),
     )
     assert received == [(0x0002, OP_STATUS, bytes([75]))]
 
@@ -228,6 +229,7 @@ async def test_bluez_mesh_transport_start_imports_app_key_exports_object_manager
     network_iface.call_attach = AsyncMock(return_value=("/org/bluez/mesh/node0", []))
 
     node_iface = MagicMock()
+    node_iface.call_dev_key_send = AsyncMock(return_value=None)
     management_iface = MagicMock()
     management_iface.call_import_app_key = AsyncMock(return_value=None)
 
@@ -271,6 +273,14 @@ async def test_bluez_mesh_transport_start_imports_app_key_exports_object_manager
         cfg.app_key_index,
         bytes.fromhex(cfg.app_key),
     )
+    node_iface.call_dev_key_send.assert_awaited_once_with(
+        ELEMENT_OBJECT_PATH,
+        0x5C00,
+        True,
+        cfg.net_key_index,
+        {},
+        bytes([0x80, 0x3D]) + struct.pack("<HHHH", 0x5C00, cfg.app_key_index, 0x0A8B, 0x0001),
+    )
     assert (store.data_dir / "bluez_mesh_token").read_text(encoding="utf-8").strip() == "123456789abcdef0"
 
     await transport.stop()
@@ -300,7 +310,13 @@ async def test_bluez_mesh_transport_start_attaches_existing_token_and_ignores_al
     network_iface.call_import = AsyncMock()
     network_iface.call_attach = AsyncMock(return_value=("/org/bluez/mesh/node0", []))
 
-    node_iface = MagicMock()
+    node_iface_2 = MagicMock()
+    node_iface_2.call_dev_key_send = AsyncMock(
+        side_effect=DBusError(
+            ErrorType.FAILED,
+            "AlreadyExists",
+        )
+    )
     management_iface = MagicMock()
     management_iface.call_import_app_key = AsyncMock(
         side_effect=DBusError(
@@ -317,7 +333,7 @@ async def test_bluez_mesh_transport_start_attaches_existing_token_and_ignores_al
             proxy.get_interface.return_value = network_iface
         elif path == "/org/bluez/mesh/node0":
             proxy.get_interface.side_effect = lambda iface: (
-                node_iface
+                node_iface_2
                 if iface == BLUEZ_MESH_NODE_IFACE
                 else management_iface
             )
@@ -336,4 +352,5 @@ async def test_bluez_mesh_transport_start_attaches_existing_token_and_ignores_al
     network_iface.call_import.assert_not_awaited()
     network_iface.call_attach.assert_awaited_once_with(APP_OBJECT_PATH, 0x42)
     management_iface.call_import_app_key.assert_awaited_once()
+    node_iface_2.call_dev_key_send.assert_awaited_once()
     await transport.stop()

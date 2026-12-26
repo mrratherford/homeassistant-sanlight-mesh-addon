@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from app.command_queue import LampRuntimeState
 from app.main import AddonOptions, AddonRuntime, discover_mqtt_settings, load_addon_options
 from app.mesh_cdb import parse_sanlight_mesh_json
 from app.mesh_diff import compute_mesh_diff
@@ -159,3 +161,110 @@ async def test_addon_runtime_wires_default_brightness_and_clears_token_on_mesh_c
                 )
         finally:
             await runtime._stop_mesh_pipeline()
+
+
+@pytest.mark.asyncio
+async def test_apply_setup_does_not_persist_state_when_pipeline_start_fails(
+    tmp_path: Path,
+) -> None:
+    runtime = AddonRuntime(data_dir=tmp_path, options=AddonOptions())
+    runtime.mqtt_client = MagicMock()
+
+    failing_transport = MagicMock()
+    failing_transport.start = AsyncMock(side_effect=RuntimeError("D-Bus unavailable"))
+    failing_transport.stop = AsyncMock()
+
+    raw_a = FIXTURE_PATH.read_text(encoding="utf-8")
+    cfg_a = parse_sanlight_mesh_json(raw_a)
+
+    with patch("app.main.BluezMeshTransport", return_value=failing_transport):
+        with pytest.raises(RuntimeError, match="D-Bus unavailable"):
+            await runtime.apply_setup("hci1", raw_a, cfg_a, 0x5C00)
+
+    assert runtime.mesh_config is None
+    saved = runtime.state_store.load()
+    assert saved.adapter is None
+    assert saved.mesh_json_raw is None
+    assert saved.client_unicast_address is None
+
+
+@pytest.mark.asyncio
+async def test_polling_loop_skips_fabricated_off_when_last_seen_is_none(
+    tmp_path: Path,
+) -> None:
+    runtime = AddonRuntime(
+        data_dir=tmp_path,
+        options=AddonOptions(poll_interval_seconds=10),
+    )
+    raw_a = FIXTURE_PATH.read_text(encoding="utf-8")
+    cfg_a = parse_sanlight_mesh_json(raw_a)
+    lamp_addr = cfg_a.lamps[0].unicast_address
+
+    runtime.mesh_config = cfg_a
+    runtime.command_queue = MagicMock()
+    runtime.command_queue.poll_lamp = AsyncMock(return_value=None)
+    lamp_state = LampRuntimeState(unicast_address=lamp_addr, online=True, last_seen=None)
+    runtime.command_queue.get_lamp_state = MagicMock(return_value=lamp_state)
+    runtime.mqtt_bridge = MagicMock()
+
+    sleep_calls = 0
+
+    async def _fake_sleep(_seconds: float) -> None:
+        nonlocal sleep_calls
+        sleep_calls += 1
+        if sleep_calls == 1:
+            lamp_state.online = False
+            return
+        raise asyncio.CancelledError
+
+    with patch("app.main.asyncio.sleep", side_effect=_fake_sleep):
+        with pytest.raises(asyncio.CancelledError):
+            await runtime._polling_loop()
+
+    runtime.mqtt_bridge.publish_lamp_state.assert_not_called()
+    assert runtime.mqtt_bridge.publish_lamp_availability.call_count == len(cfg_a.lamps)
+    for lamp in cfg_a.lamps:
+        runtime.mqtt_bridge.publish_lamp_availability.assert_any_call(
+            lamp.unicast_address, available=False
+        )
+
+
+@pytest.mark.asyncio
+async def test_polling_loop_continues_after_transient_exception(
+    tmp_path: Path,
+) -> None:
+    runtime = AddonRuntime(
+        data_dir=tmp_path,
+        options=AddonOptions(poll_interval_seconds=10),
+    )
+    raw_a = FIXTURE_PATH.read_text(encoding="utf-8")
+    cfg_a = parse_sanlight_mesh_json(raw_a)
+
+    runtime.mesh_config = cfg_a
+    runtime.command_queue = MagicMock()
+    runtime.command_queue.poll_lamp = AsyncMock(
+        side_effect=[RuntimeError("transient"), None] + [None] * len(cfg_a.lamps)
+    )
+    runtime.command_queue.get_lamp_state = MagicMock(
+        return_value=LampRuntimeState(
+            unicast_address=cfg_a.lamps[0].unicast_address,
+            online=True,
+            last_seen=None,
+        )
+    )
+    runtime.mqtt_bridge = MagicMock()
+
+    sleep_calls = 0
+
+    async def _fake_sleep(_seconds: float) -> None:
+        nonlocal sleep_calls
+        sleep_calls += 1
+        if sleep_calls >= 2:
+            raise asyncio.CancelledError
+
+    with patch("app.main.asyncio.sleep", side_effect=_fake_sleep):
+        with pytest.raises(asyncio.CancelledError):
+            await runtime._polling_loop()
+
+    assert sleep_calls == 2
+    assert runtime.command_queue.poll_lamp.await_count >= 2

@@ -3,7 +3,7 @@ FROM python:3.12-alpine
 RUN apk add --no-cache \
     bash \
     bluez \
-    bluez-mesh \
+    bluez-deprecated \
     dbus
 
 WORKDIR /app

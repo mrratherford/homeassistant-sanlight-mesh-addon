@@ -45,7 +45,8 @@ if [[ -n "${ADAPTER}" && "${ADAPTER}" =~ ^hci([0-9]+)$ ]]; then
   HCI_INDEX="${BASH_REMATCH[1]}"
   if [[ "${HCI_INDEX}" != "0" ]]; then
     hciconfig "hci${HCI_INDEX}" down 2>/dev/null || true
-    bluetooth-meshd --nodetach --config "${MESH_STORAGE_DIR}" --io "generic:${HCI_INDEX}" &
+    MESHD_BIN="$(command -v bluetooth-meshd || echo /usr/lib/bluetooth/bluetooth-meshd)"
+    "${MESHD_BIN}" --nodetach --config "${MESH_STORAGE_DIR}" --io "generic:${HCI_INDEX}" &
     MESHD_PID=$!
 
     for _ in $(seq 1 50); do

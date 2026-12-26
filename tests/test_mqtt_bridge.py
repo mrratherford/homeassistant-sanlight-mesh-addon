@@ -264,3 +264,30 @@ async def test_handle_group_command_message_controls_members(tmp_path: Path) -> 
         "state": "ON",
         "brightness": 80,
     }
+
+
+@pytest.mark.asyncio
+async def test_failed_command_before_last_seen_does_not_publish_fabricated_off(
+    tmp_path: Path,
+) -> None:
+    mqtt = FakeMqttClient()
+    queue = FakeCommandQueue(ack=False)
+    store = PersistentStateStore(tmp_path)
+    bridge = MqttBridge(mqtt, queue, store)
+    bridge.publish_discovery(_make_config([_make_lamp(0x0001, "EVO 5")]))
+    mqtt.published.clear()
+
+    # Initial missed command while still online -> neither state nor availability published
+    await bridge.handle_command_message(
+        "sanlight/light/0001/set", json.dumps({"state": "ON", "brightness": 60})
+    )
+    assert mqtt.published == []
+
+    # Once offline (with last_seen still None) -> publish offline availability only, no OFF state
+    queue.get_lamp_state(0x0001).online = False
+    await bridge.handle_command_message(
+        "sanlight/light/0001/set", json.dumps({"state": "ON", "brightness": 60})
+    )
+    topics = mqtt.by_topic()
+    assert topics["sanlight/light/0001/availability"] == [("offline", True)]
+    assert "sanlight/light/0001/state" not in topics
