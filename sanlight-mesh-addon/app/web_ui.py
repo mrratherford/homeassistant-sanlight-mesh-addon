@@ -13,7 +13,7 @@ from app.command_queue import CommandQueue
 from app.config import PersistentStateStore, validate_dedicated_adapter
 from app.mesh_cdb import MeshConfig, MeshParseError, parse_sanlight_mesh_json
 from app.mesh_diff import MeshDiff, compute_mesh_diff, format_diff_summary_de
-from app.mesh_transport import HciAdapterInfo
+from app.mesh_transport import HciAdapterInfo, validate_usb_adapter
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -303,7 +303,7 @@ def _render_setup_page(
         "<h2>Ersteinrichtung</h2>"
         + _render_adapter_overview(all_adapters)
         + '<form action="./setup" method="post" enctype="multipart/form-data">'
-        '<label for="adapter">Dedizierter USB-Bluetooth-Adapter (nicht hci0)</label>'
+        '<label for="adapter">Dedizierter USB-Bluetooth-Adapter</label>'
         f"{adapter_input}"
         '<label for="mesh_file">SANlightMesh.json</label>'
         f'<input id="mesh_file" type="file" name="mesh_file" accept=".json,application/json"{file_required}>'
@@ -595,7 +595,9 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
             mesh_filename = None
 
         try:
-            adapter = validate_dedicated_adapter(raw_adapter)
+            adapter = validate_usb_adapter(
+                raw_adapter, _get_all_adapters(runtime)
+            )
         except ValueError as exc:
             if mesh_raw is not None and mesh_config is not None:
                 runtime.pending_setup = PendingSetup(

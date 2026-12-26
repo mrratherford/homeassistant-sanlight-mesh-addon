@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.19 (2026-12-26)
+
+- Erlaubt `hci0` in Setup, Laufzeit (`main.py`/`mesh_transport.py`) und `run.sh`, sobald der Adapter per `sysfs` als dedizierter **USB-Adapter** erkannt wird — und blockiert stattdessen konsequent jeden **internen Nicht-USB-Adapter** (auch wenn Linux ihn `hci1` nennt).
+- Entfernt den widersprüchlichen `(nicht hci0)`-Hinweis im Setup-Label.
+
 ## 0.1.18 (2026-12-26)
 
 - Listet alle erkannten lokalen Bluetooth-Adapter (`USB` vs. `Intern/UART/SDIO`) mit MAC-Adresse auf Setup- und Statusseite auf.

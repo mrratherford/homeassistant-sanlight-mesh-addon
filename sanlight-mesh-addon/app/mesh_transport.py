@@ -152,6 +152,40 @@ def _discover_sysfs_adapters(sysfs_root: Path) -> list[HciAdapterInfo]:
     return adapters
 
 
+def validate_usb_adapter(
+    adapter: str, all_adapters: list[HciAdapterInfo] | None = None
+) -> str:
+    """Validate that ``adapter`` is a dedicated USB Bluetooth adapter.
+
+    When ``all_adapters`` is available, validation is based on USB bus detection
+    rather than assuming ``hci0`` is always the onboard adapter (since Linux may
+    enumerate a USB dongle as ``hci0`` and the onboard UART chip as ``hci1``).
+    """
+    if not isinstance(adapter, str):
+        raise ValueError("Bluetooth-Adapter darf nicht leer sein.")
+    cleaned = adapter.strip()
+    if not cleaned:
+        raise ValueError("Bluetooth-Adapter darf nicht leer sein.")
+    if not re.match(r"^hci\d+$", cleaned.lower()):
+        raise ValueError(f"Ungültiger Bluetooth-Adapter-Name: {cleaned!r} (erwartet z. B. hci0 oder hci1).")
+
+    if all_adapters:
+        match = next(
+            (a for a in all_adapters if a.name.lower() == cleaned.lower()),
+            None,
+        )
+        if match is not None:
+            if not match.is_usb:
+                raise ValueError(
+                    f"Interner Bluetooth-Adapter '{match.name}' "
+                    f"({match.bus.upper()}) darf nicht verwendet werden, da er "
+                    "für Home Assistant reserviert ist. Bitte den USB-Adapter wählen."
+                )
+            return match.name
+
+    return validate_dedicated_adapter(cleaned)
+
+
 def list_all_bluetooth_adapters(
     sysfs_root: Path | str = Path("/sys/class/bluetooth"),
     hciconfig_output: str | None = None,
@@ -366,8 +400,17 @@ class BluezMeshTransport:
         config: MeshConfig,
         client_address: int,
         state_store: PersistentStateStore,
+        *,
+        allow_usb_hci0: bool = False,
     ) -> None:
-        self.adapter = validate_dedicated_adapter(adapter)
+        self._allow_usb_hci0 = allow_usb_hci0
+        if allow_usb_hci0:
+            cleaned = adapter.strip() if isinstance(adapter, str) else ""
+            if not re.match(r"^hci\d+$", cleaned.lower()):
+                raise ValueError(f"Invalid Bluetooth adapter {adapter!r}.")
+            self.adapter = cleaned
+        else:
+            self.adapter = validate_dedicated_adapter(adapter)
         if isinstance(client_address, bool) or not (0x0001 <= client_address <= 0x7FFF):
             raise ValueError(
                 f"Invalid client_address {client_address!r}; expected 0x0001..0x7FFF."
@@ -538,7 +581,7 @@ class BluezMeshTransport:
                 f"Cannot start bluetooth-meshd for invalid adapter {self.adapter!r}."
             )
         hci_index = match.group(1)
-        if hci_index == "0":
+        if hci_index == "0" and not self._allow_usb_hci0:
             raise RuntimeError("Refusing to start bluetooth-meshd on hci0.")
 
         # Ensure adapter is down so bluetooth-meshd can claim HCI_CHANNEL_USER cleanly.

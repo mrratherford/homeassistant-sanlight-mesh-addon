@@ -85,13 +85,18 @@ class PersistentStateStore:
         with self._lock:
             return self._load_unlocked()
 
-    def save(self, state: AppState) -> None:
+    def save(self, state: AppState, *, allow_usb_hci0: bool = False) -> None:
         """Validate and atomically persist ``state`` to ``data_dir``."""
-        validated_adapter = (
-            validate_dedicated_adapter(state.adapter)
-            if state.adapter is not None
-            else None
-        )
+        allow_hci0 = allow_usb_hci0 or getattr(self, "_allow_usb_hci0", False)
+        if state.adapter is not None:
+            if allow_hci0:
+                validated_adapter = state.adapter.strip()
+                if not validated_adapter:
+                    raise ValueError("Bluetooth adapter must not be empty.")
+            else:
+                validated_adapter = validate_dedicated_adapter(state.adapter)
+        else:
+            validated_adapter = None
         normalized = AppState(
             adapter=validated_adapter,
             client_unicast_address=state.client_unicast_address,
