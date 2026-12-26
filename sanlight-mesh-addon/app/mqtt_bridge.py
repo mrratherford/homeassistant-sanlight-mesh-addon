@@ -149,7 +149,8 @@ class MqttBridge:
         self._default_turn_on_brightness = default_turn_on_brightness
         self._groups_by_addr: dict[int, MeshGroup] = {}
 
-    def _set_config(self, config: MeshConfig) -> None:
+    def register_config(self, config: MeshConfig) -> None:
+        """Register active mesh group topology without publishing MQTT discovery."""
         self._groups_by_addr = {
             group.address: group for group in config.groups
         }
@@ -182,7 +183,7 @@ class MqttBridge:
 
     def publish_discovery(self, config: MeshConfig) -> None:
         """Publish Home Assistant MQTT Discovery configs for all lamps and groups."""
-        self._set_config(config)
+        self.register_config(config)
         for lamp in config.lamps:
             self._publish_lamp_discovery(lamp)
         for group in config.groups:
@@ -194,7 +195,7 @@ class MqttBridge:
         Keeps existing entities untouched, publishes newly added (and updated group)
         entities, and clears removed entities with an empty retained payload ``""``.
         """
-        self._set_config(new_config)
+        self.register_config(new_config)
 
         for lamp in diff.added_lamps:
             self._publish_lamp_discovery(lamp)

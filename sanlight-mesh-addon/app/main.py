@@ -257,6 +257,8 @@ class AddonRuntime:
         )
         if publish_discovery:
             mqtt_bridge.publish_discovery(mesh_config)
+        else:
+            mqtt_bridge.register_config(mesh_config)
 
         self.transport = transport
         self.command_queue = command_queue

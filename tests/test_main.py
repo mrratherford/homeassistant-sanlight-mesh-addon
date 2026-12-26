@@ -144,5 +144,18 @@ async def test_addon_runtime_wires_default_brightness_and_clears_token_on_mesh_c
             assert not token_path.exists()
             assert fake_transport.stop.await_count == 1
             assert fake_transport.start.await_count == 2
+            assert set(runtime.mqtt_bridge._groups_by_addr) == {
+                g.address for g in cfg_b.groups
+            }
+            if cfg_b.groups:
+                group = cfg_b.groups[0]
+                fake_transport.send_vendor_message.reset_mock()
+                await runtime.mqtt_bridge.handle_command_message(
+                    f"sanlight/group/{group.address:04x}/set",
+                    '{"state": "ON"}',
+                )
+                assert fake_transport.send_vendor_message.await_count >= len(
+                    group.member_addresses
+                )
         finally:
             await runtime._stop_mesh_pipeline()
