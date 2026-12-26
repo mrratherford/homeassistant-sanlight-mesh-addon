@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7 (2026-12-26)
+
+- `Management1.ImportSubnet` vor `Management1.ImportAppKey` in `app/mesh_transport.py` aufgerufen (ignoriert `AlreadyExists`), damit der gebundene NetKey in der `bluetooth-meshd`-Key-Datenbank vorhanden ist (`Bound net key not found`).
+
 ## 0.1.6 (2026-12-26)
 
 - Bei fehlgeschlagenem `transport.start()` wird `transport.stop()` jetzt zuverlässig aufgerufen, damit `bluetooth-meshd` den Node nicht mit `The node is already in use` blockiert.

@@ -493,6 +493,14 @@ class BluezMeshTransport:
         self._node_iface = node_proxy.get_interface(BLUEZ_MESH_NODE_IFACE)
         management = node_proxy.get_interface(BLUEZ_MESH_MANAGEMENT_IFACE)
         try:
+            await management.call_import_subnet(
+                self._config.net_key_index,
+                bytes.fromhex(self._config.net_key),
+            )
+        except DBusError as exc:
+            if "AlreadyExists" not in (exc.type or "") and "AlreadyExists" not in str(exc):
+                raise
+        try:
             await management.call_import_app_key(
                 self._config.net_key_index,
                 self._config.app_key_index,

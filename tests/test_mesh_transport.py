@@ -232,6 +232,7 @@ async def test_bluez_mesh_transport_start_imports_app_key_exports_object_manager
     node_iface = MagicMock()
     node_iface.call_dev_key_send = AsyncMock(return_value=None)
     management_iface = MagicMock()
+    management_iface.call_import_subnet = AsyncMock(return_value=None)
     management_iface.call_import_app_key = AsyncMock(return_value=None)
 
     def _get_proxy_object(_service: str, path: str, _intro: object) -> MagicMock:
@@ -319,6 +320,12 @@ async def test_bluez_mesh_transport_start_attaches_existing_token_and_ignores_al
         )
     )
     management_iface = MagicMock()
+    management_iface.call_import_subnet = AsyncMock(
+        side_effect=DBusError(
+            ErrorType.FAILED,
+            "AlreadyExists",
+        )
+    )
     management_iface.call_import_app_key = AsyncMock(
         side_effect=DBusError(
             ErrorType.FAILED,
@@ -386,6 +393,7 @@ async def test_bluez_mesh_transport_start_propagates_non_already_exists_dev_key_
         )
     )
     management_iface = MagicMock()
+    management_iface.call_import_subnet = AsyncMock(return_value=None)
     management_iface.call_import_app_key = AsyncMock(return_value=None)
 
     def _get_proxy_object(_service: str, path: str, _intro: object) -> MagicMock:
