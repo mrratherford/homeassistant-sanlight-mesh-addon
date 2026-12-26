@@ -1,0 +1,9 @@
+.agents/mcp_config.json
+.superpowers/
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+data/
+**/SANlightMesh.json
+SANlightMesh.json
