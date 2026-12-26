@@ -198,7 +198,7 @@ def _get_all_adapters(runtime: WebRuntime) -> list[HciAdapterInfo]:
 
 def _format_adapter_label(adapter: HciAdapterInfo) -> str:
     mac_part = f" ({adapter.address})" if adapter.address else ""
-    bus_label = "USB" if adapter.is_usb else f"Intern/{adapter.bus.upper()} – von HA genutzt"
+    bus_label = "USB" if adapter.is_usb else f"Intern/{adapter.bus.upper()}"
     return f"{adapter.name}{mac_part} — {bus_label}"
 
 
@@ -207,7 +207,7 @@ def _render_adapter_overview(all_adapters: list[HciAdapterInfo]) -> str:
         return ""
     rows = []
     for a in all_adapters:
-        typ = "USB (dediziert geeignet)" if a.is_usb else f"Intern/{a.bus.upper()} (für HA reserviert)"
+        typ = "USB" if a.is_usb else f"Intern/{a.bus.upper()}"
         rows.append(
             "<tr>"
             f"<td><code>{html.escape(a.name)}</code></td>"
@@ -246,7 +246,7 @@ def _render_setup_page(
             "</div>"
         )
 
-    selectable = [a for a in all_adapters if a.is_usb] if all_adapters else adapters
+    selectable = all_adapters if all_adapters else adapters
     if selectable:
         options_html = "\n".join(
             (
@@ -303,8 +303,11 @@ def _render_setup_page(
         "<h2>Ersteinrichtung</h2>"
         + _render_adapter_overview(all_adapters)
         + '<form action="./setup" method="post" enctype="multipart/form-data">'
-        '<label for="adapter">Dedizierter USB-Bluetooth-Adapter</label>'
+        '<label for="adapter">Bluetooth-Adapter für SANlight Mesh</label>'
         f"{adapter_input}"
+        '<p class="muted">Hinweis: Wähle einen Adapter, den Home Assistant nicht '
+        "gleichzeitig verwendet (z. B. HA auf dem externen USB-Stick und dieses "
+        "Add-on auf dem internen Pi-Chip).</p>"
         '<label for="mesh_file">SANlightMesh.json</label>'
         f'<input id="mesh_file" type="file" name="mesh_file" accept=".json,application/json"{file_required}>'
         f"{file_hint}"
@@ -336,6 +339,25 @@ def _render_status_page(
     state = runtime.state_store.load()
     config = runtime.mesh_config
     assert config is not None
+    all_adapters = _get_all_adapters(runtime)
+    adapter_switch_html = ""
+    if all_adapters:
+        opts = "\n".join(
+            f'<option value="{html.escape(a.name)}"'
+            f'{" selected" if a.name == state.adapter else ""}>'
+            f"{html.escape(_format_adapter_label(a))}"
+            "</option>"
+            for a in all_adapters
+        )
+        adapter_switch_html = (
+            '<form action="./adapter" method="post">'
+            '<label for="switch_adapter">Aktiven Bluetooth-Adapter wechseln</label>'
+            f'<select id="switch_adapter" name="adapter">{opts}</select>'
+            '<p class="muted">Hinweis: Wähle einen Adapter, den Home Assistant '
+            "nicht gleichzeitig verwendet.</p>"
+            '<button type="submit">Adapter wechseln</button>'
+            "</form>"
+        )
 
     lamp_rows = []
     for lamp in config.lamps:
@@ -407,7 +429,8 @@ def _render_status_page(
         "<h3>Gruppen</h3>"
         "<table><thead><tr><th>Name</th><th>Gruppenadresse</th><th>Lampen</th></tr></thead>"
         f"<tbody>{''.join(group_rows) or '<tr><td colspan=3>Keine Gruppen</td></tr>'}</tbody></table>"
-        + _render_adapter_overview(_get_all_adapters(runtime))
+        + _render_adapter_overview(all_adapters)
+        + adapter_switch_html
         + "</div>"
         + staged_section
         + '<div class="card">'
@@ -596,7 +619,7 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
 
         try:
             adapter = validate_usb_adapter(
-                raw_adapter, _get_all_adapters(runtime)
+                raw_adapter, _get_all_adapters(runtime), allow_onboard=True
             )
         except ValueError as exc:
             if mesh_raw is not None and mesh_config is not None:
@@ -837,8 +860,37 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
             )
         raise web.HTTPFound("../")
 
+    async def handle_switch_adapter(request: web.Request) -> web.Response:
+        state = runtime.state_store.load()
+        if runtime.mesh_config is None or state.mesh_json_raw is None or state.client_unicast_address is None:
+            _set_flash(runtime, "error", "Bitte zuerst die Ersteinrichtung abschließen.")
+            raise web.HTTPFound("./")
+        post_data = await request.post()
+        raw_adapter = str(post_data.get("adapter") or "")
+        try:
+            adapter = validate_usb_adapter(
+                raw_adapter, _get_all_adapters(runtime), allow_onboard=True
+            )
+            await runtime.apply_setup(
+                adapter,
+                state.mesh_json_raw,
+                runtime.mesh_config,
+                state.client_unicast_address,
+            )
+        except Exception as exc:
+            _LOGGER.exception("Adapterwechsel fehlgeschlagen")
+            _set_flash(runtime, "error", f"Adapterwechsel fehlgeschlagen: {exc}")
+            raise web.HTTPFound("./")
+        _set_flash(
+            runtime,
+            "info",
+            f"Bluetooth-Adapter auf {adapter} gewechselt und Mesh-Bridge neu gestartet.",
+        )
+        raise web.HTTPFound("./")
+
     app.router.add_get("/", handle_index)
     app.router.add_post("/setup", handle_setup)
+    app.router.add_post("/adapter", handle_switch_adapter)
     app.router.add_post("/test/poll", handle_test_poll)
     app.router.add_post("/test/brightness", handle_test_brightness)
     app.router.add_post("/reimport/preview", handle_reimport_preview)

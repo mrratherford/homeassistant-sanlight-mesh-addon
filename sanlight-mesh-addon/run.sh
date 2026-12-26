@@ -37,34 +37,13 @@ fi
 ADAPTER=""
 if [[ -f "${STATE_FILE}" ]]; then
   ADAPTER="$(python3 -c '
-import json, os, sys
-from pathlib import Path
-
-def is_usb_adapter(name: str) -> bool:
-    hci_dir = Path("/sys/class/bluetooth") / name
-    if not hci_dir.is_dir():
-        return name.lower() != "hci0"
-    bus_file = hci_dir / "bus"
-    if bus_file.is_file():
-        return bus_file.read_text(encoding="utf-8").strip().lower() == "usb"
-    uevent_file = hci_dir / "device" / "uevent"
-    if uevent_file.is_file():
-        content = uevent_file.read_text(encoding="utf-8", errors="ignore").lower()
-        if "modalias=usb:" in content or "driver=btusb" in content:
-            return True
-    device_link = hci_dir / "device"
-    if device_link.exists() or device_link.is_symlink():
-        return "/usb" in os.path.realpath(device_link).lower()
-    return False
-
+import json, re, sys
 try:
     with open(sys.argv[1], "r", encoding="utf-8") as fh:
         data = json.load(fh)
     val = (data.get("adapter") or "").strip()
-    if val and is_usb_adapter(val):
+    if val and re.match(r"^hci\d+$", val.lower()):
         print(val)
-    elif val:
-        print(f"Refusing to start bluetooth-meshd on non-USB adapter: {val}", file=sys.stderr)
 except Exception:
     pass
 ' "${STATE_FILE}")"

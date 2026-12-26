@@ -153,13 +153,15 @@ def _discover_sysfs_adapters(sysfs_root: Path) -> list[HciAdapterInfo]:
 
 
 def validate_usb_adapter(
-    adapter: str, all_adapters: list[HciAdapterInfo] | None = None
+    adapter: str,
+    all_adapters: list[HciAdapterInfo] | None = None,
+    *,
+    allow_onboard: bool = False,
 ) -> str:
-    """Validate that ``adapter`` is a dedicated USB Bluetooth adapter.
+    """Validate that ``adapter`` is a valid local Bluetooth adapter.
 
-    When ``all_adapters`` is available, validation is based on USB bus detection
-    rather than assuming ``hci0`` is always the onboard adapter (since Linux may
-    enumerate a USB dongle as ``hci0`` and the onboard UART chip as ``hci1``).
+    When ``allow_onboard`` is ``True``, both USB and onboard adapters are
+    permitted (for setups where Home Assistant uses the external USB dongle).
     """
     if not isinstance(adapter, str):
         raise ValueError("Bluetooth-Adapter darf nicht leer sein.")
@@ -175,11 +177,12 @@ def validate_usb_adapter(
             None,
         )
         if match is not None:
-            if not match.is_usb:
+            if not match.is_usb and not allow_onboard:
                 raise ValueError(
                     f"Interner Bluetooth-Adapter '{match.name}' "
-                    f"({match.bus.upper()}) darf nicht verwendet werden, da er "
-                    "für Home Assistant reserviert ist. Bitte den USB-Adapter wählen."
+                    f"({match.bus.upper()}) darf nur verwendet werden, wenn "
+                    "die Option für interne Adapter aktiviert ist (HA sollte "
+                    "dann einen anderen Adapter nutzen)."
                 )
             return match.name
 

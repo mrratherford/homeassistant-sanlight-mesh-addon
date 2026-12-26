@@ -242,19 +242,20 @@ class AddonRuntime:
         await self._stop_mesh_pipeline()
 
         all_adapters = self.list_all_adapters()
-        validated_adapter = validate_usb_adapter(adapter, all_adapters)
-        allow_usb_hci0 = any(
-            a.name.lower() == validated_adapter.lower() and a.is_usb
-            for a in all_adapters
+        validated_adapter = validate_usb_adapter(
+            adapter, all_adapters, allow_onboard=True
         )
-        setattr(self.state_store, "_allow_usb_hci0", allow_usb_hci0)
+        allow_any_hci0 = any(
+            a.name.lower() == validated_adapter.lower() for a in all_adapters
+        )
+        setattr(self.state_store, "_allow_usb_hci0", allow_any_hci0)
 
         transport = BluezMeshTransport(
             adapter=validated_adapter,
             config=mesh_config,
             client_address=client_address,
             state_store=self.state_store,
-            allow_usb_hci0=allow_usb_hci0,
+            allow_usb_hci0=allow_any_hci0,
         )
         try:
             await transport.start()
@@ -336,15 +337,14 @@ class AddonRuntime:
         """Start mesh/MQTT runtime and persist configuration only on success."""
         await self._start_mesh_pipeline(adapter, mesh_config, client_address)
         all_adapters = self.list_all_adapters()
-        allow_usb_hci0 = any(
-            a.name.lower() == adapter.lower() and a.is_usb
-            for a in all_adapters
+        allow_any_hci0 = any(
+            a.name.lower() == adapter.lower() for a in all_adapters
         )
         state = self.state_store.load()
         state.adapter = adapter
         state.mesh_json_raw = mesh_json_raw
         state.client_unicast_address = client_address
-        self.state_store.save(state, allow_usb_hci0=allow_usb_hci0)
+        self.state_store.save(state, allow_usb_hci0=allow_any_hci0)
 
     async def apply_reimport(
         self,
