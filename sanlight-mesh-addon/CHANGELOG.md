@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.13 (2026-12-26)
+
+- `remote=True` bei `DevKeySend` für lokale `ConfigAppKeyAdd`/`ConfigModelAppBind`-Aufrufe an die eigene `unicastAddress` gesetzt (mit `remote=False` lehnt `bluetooth-meshd` Self-Config-Sendungen mit `Invalid arguments` ab).
+
 ## 0.1.12 (2026-12-26)
 
 - Liest die tatsächliche lokale `unicastAddress` aus `bluetooth-mesh/*/node.json` und verwendet sie als Ziel für `ConfigAppKeyAdd` und `ConfigModelAppBind` (verhindert, dass bei abweichender `client_unicast_address` in `state.json` an die falsche Adresse gesendet wird).

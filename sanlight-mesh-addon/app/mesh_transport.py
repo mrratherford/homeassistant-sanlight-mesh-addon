@@ -633,7 +633,7 @@ class BluezMeshTransport:
             lambda: self._node_iface.call_dev_key_send(  # type: ignore[attr-defined]
                 self._element_path,
                 local_addr,
-                False,
+                True,
                 self._config.net_key_index,
                 {},
                 app_key_add_payload,
@@ -653,7 +653,7 @@ class BluezMeshTransport:
             lambda: self._node_iface.call_dev_key_send(  # type: ignore[attr-defined]
                 self._element_path,
                 local_addr,
-                False,
+                True,
                 self._config.net_key_index,
                 {},
                 bind_payload,

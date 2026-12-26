@@ -279,14 +279,14 @@ async def test_bluez_mesh_transport_start_imports_app_key_exports_object_manager
     )
     assert node_iface.call_dev_key_send.await_count == 2
     app_key_add_call = node_iface.call_dev_key_send.await_args_list[0].args
-    assert app_key_add_call[:5] == (ELEMENT_OBJECT_PATH, 0x5C00, False, cfg.net_key_index, {})
+    assert app_key_add_call[:5] == (ELEMENT_OBJECT_PATH, 0x5C00, True, cfg.net_key_index, {})
     assert app_key_add_call[5][0] == 0x00
     assert app_key_add_call[5][4:] == bytes.fromhex(cfg.app_key)
     bind_call = node_iface.call_dev_key_send.await_args_list[1].args
     assert bind_call == (
         ELEMENT_OBJECT_PATH,
         0x5C00,
-        False,
+        True,
         cfg.net_key_index,
         {},
         bytes([0x80, 0x3D]) + struct.pack("<HHHH", 0x5C00, cfg.app_key_index, 0x0A8B, 0x0001),
