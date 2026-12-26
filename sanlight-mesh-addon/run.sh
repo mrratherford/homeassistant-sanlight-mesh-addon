@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DATA_DIR="${SANLIGHT_DATA_DIR:-/data}"
+MESH_STORAGE_DIR="${DATA_DIR}/bluetooth-mesh"
+STATE_FILE="${DATA_DIR}/state.json"
+
+mkdir -p "${DATA_DIR}" "${MESH_STORAGE_DIR}" /run/dbus
+
+if [[ ! -S /run/dbus/system_bus_socket ]]; then
+  dbus-daemon --system --fork
+fi
+
+ADAPTER=""
+if [[ -f "${STATE_FILE}" ]]; then
+  ADAPTER="$(python3 -c '
+import json, sys
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as fh:
+        data = json.load(fh)
+    val = (data.get("adapter") or "").strip()
+    if val.lower() != "hci0":
+        print(val)
+except Exception:
+    pass
+' "${STATE_FILE}")"
+fi
+
+MESHD_PID=""
+APP_PID=""
+
+cleanup() {
+  if [[ -n "${APP_PID}" ]] && kill -0 "${APP_PID}" 2>/dev/null; then
+    kill "${APP_PID}" 2>/dev/null || true
+    wait "${APP_PID}" 2>/dev/null || true
+  fi
+  if [[ -n "${MESHD_PID}" ]] && kill -0 "${MESHD_PID}" 2>/dev/null; then
+    kill "${MESHD_PID}" 2>/dev/null || true
+    wait "${MESHD_PID}" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT INT TERM
+
+if [[ -n "${ADAPTER}" && "${ADAPTER}" =~ ^hci([0-9]+)$ ]]; then
+  HCI_INDEX="${BASH_REMATCH[1]}"
+  if [[ "${HCI_INDEX}" != "0" ]]; then
+    hciconfig "hci${HCI_INDEX}" down 2>/dev/null || true
+    MESHD_BIN="$(command -v bluetooth-meshd || echo /usr/lib/bluetooth/bluetooth-meshd)"
+    "${MESHD_BIN}" --nodetach --config "${MESH_STORAGE_DIR}" --io "generic:${HCI_INDEX}" &
+    MESHD_PID=$!
+
+    for _ in $(seq 1 50); do
+      if python3 -c '
+import asyncio, sys
+from dbus_fast import BusType
+from dbus_fast.aio import MessageBus
+
+async def check() -> int:
+    bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
+    try:
+        intro = await bus.introspect("org.freedesktop.DBus", "/org/freedesktop/DBus")
+        proxy = bus.get_proxy_object("org.freedesktop.DBus", "/org/freedesktop/DBus", intro)
+        iface = proxy.get_interface("org.freedesktop.DBus")
+        return 0 if await iface.call_name_has_owner("org.bluez.mesh") else 1
+    finally:
+        bus.disconnect()
+
+sys.exit(asyncio.run(check()))
+' 2>/dev/null; then
+        break
+      fi
+      if ! kill -0 "${MESHD_PID}" 2>/dev/null; then
+        echo "bluetooth-meshd exited unexpectedly" >&2
+        exit 1
+      fi
+      sleep 0.2
+    done
+  fi
+fi
+
+python3 -m app.main &
+APP_PID=$!
+wait "${APP_PID}"
