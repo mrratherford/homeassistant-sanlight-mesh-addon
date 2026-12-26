@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.16 (2026-12-26)
+
+- Test-Buttons **Abfragen** (`0xC80A8B`) und **50 % Test** (`0xC60A8B`) pro Lampe in der Ingress-Statusseite ergänzt, um Lampen auch bei `unavailable`-Status direkt testen zu können.
+
 ## 0.1.15 (2026-12-26)
 
 - Protokolliert alle eingehenden `MessageReceived`-Frames inkl. Quelle, Ziel, Key-Index, Opcode und Payload auf `INFO`-Level.

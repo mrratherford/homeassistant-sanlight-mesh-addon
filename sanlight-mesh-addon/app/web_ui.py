@@ -309,6 +309,17 @@ def _render_status_page(
             f"<td><code>0x{lamp.unicast_address:04X}</code></td>"
             f"<td>{html.escape(status_text)}</td>"
             f"<td>{html.escape(brightness_text)}</td>"
+            '<td><div class="actions">'
+            '<form action="./test/poll" method="post">'
+            f'<input type="hidden" name="addr" value="0x{lamp.unicast_address:04X}">'
+            '<button type="submit" class="secondary">Abfragen</button>'
+            "</form>"
+            '<form action="./test/brightness" method="post">'
+            f'<input type="hidden" name="addr" value="0x{lamp.unicast_address:04X}">'
+            '<input type="hidden" name="brightness" value="50">'
+            '<button type="submit">50 % Test</button>'
+            "</form>"
+            "</div></td>"
             "</tr>"
         )
 
@@ -342,8 +353,8 @@ def _render_status_page(
         f"| <strong>Client-Unicast-Adresse:</strong> <code>{addr_hex}</code> "
         f"| <strong>IV-Index:</strong> <code>{state.iv_index}</code></p>"
         "<h3>Lampen</h3>"
-        "<table><thead><tr><th>Name</th><th>Adresse</th><th>Status</th><th>Helligkeit</th></tr></thead>"
-        f"<tbody>{''.join(lamp_rows) or '<tr><td colspan=4>Keine Lampen</td></tr>'}</tbody></table>"
+        "<table><thead><tr><th>Name</th><th>Adresse</th><th>Status</th><th>Helligkeit</th><th>Test</th></tr></thead>"
+        f"<tbody>{''.join(lamp_rows) or '<tr><td colspan=5>Keine Lampen</td></tr>'}</tbody></table>"
         "<h3>Gruppen</h3>"
         "<table><thead><tr><th>Name</th><th>Gruppenadresse</th><th>Lampen</th></tr></thead>"
         f"<tbody>{''.join(group_rows) or '<tr><td colspan=3>Keine Gruppen</td></tr>'}</tbody></table>"
@@ -722,8 +733,62 @@ def create_web_app(runtime: WebRuntime) -> web.Application:
         )
         raise web.HTTPFound("../")
 
+    async def handle_test_poll(request: web.Request) -> web.Response:
+        if runtime.command_queue is None:
+            _set_flash(runtime, "error", "Mesh-Bridge ist nicht aktiv.")
+            raise web.HTTPFound("../")
+        post_data = await request.post()
+        try:
+            addr = _parse_unicast_address(str(post_data.get("addr") or ""))
+        except ValueError as exc:
+            _set_flash(runtime, "error", str(exc))
+            raise web.HTTPFound("../")
+        status = await runtime.command_queue.poll_lamp(addr)
+        if status is not None:
+            _set_flash(
+                runtime,
+                "info",
+                f"Antwort von 0x{addr:04X}: "
+                f"{f'{status.brightness}%' if status.is_on else 'Aus (0%)'}.",
+            )
+        else:
+            _set_flash(
+                runtime,
+                "error",
+                f"Keine Antwort von 0x{addr:04X} auf Status-Abfrage (0xC80A8B).",
+            )
+        raise web.HTTPFound("../")
+
+    async def handle_test_brightness(request: web.Request) -> web.Response:
+        if runtime.command_queue is None:
+            _set_flash(runtime, "error", "Mesh-Bridge ist nicht aktiv.")
+            raise web.HTTPFound("../")
+        post_data = await request.post()
+        try:
+            addr = _parse_unicast_address(str(post_data.get("addr") or ""))
+            brightness = int(str(post_data.get("brightness") or "50"))
+        except ValueError as exc:
+            _set_flash(runtime, "error", str(exc))
+            raise web.HTTPFound("../")
+        acked = await runtime.command_queue.set_brightness(addr, brightness)
+        if acked:
+            _set_flash(
+                runtime,
+                "info",
+                f"ACK von 0x{addr:04X} erhalten (Befehl {brightness}% / 0xC60A8B).",
+            )
+        else:
+            _set_flash(
+                runtime,
+                "error",
+                f"Kein ACK von 0x{addr:04X} auf {brightness}%-Befehl (0xC60A8B).",
+            )
+        raise web.HTTPFound("../")
+
     app.router.add_get("/", handle_index)
     app.router.add_post("/setup", handle_setup)
+    app.router.add_post("/test/poll", handle_test_poll)
+    app.router.add_post("/test/brightness", handle_test_brightness)
     app.router.add_post("/reimport/preview", handle_reimport_preview)
     app.router.add_post("/reimport/confirm", handle_reimport_confirm)
     app.router.add_post("/reimport/cancel", handle_reimport_cancel)
