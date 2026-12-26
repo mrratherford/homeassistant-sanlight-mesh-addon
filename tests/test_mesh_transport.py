@@ -3,14 +3,24 @@
 from __future__ import annotations
 
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
+from dbus_fast import DBusError, ErrorType, Variant
 import pytest
 
 from app.command_queue import MeshTransport
 from app.config import PersistentStateStore
 from app.mesh_cdb import LampNode, MeshConfig
 from app.mesh_transport import (
+    APP_OBJECT_PATH,
+    BLUEZ_MESH_APP_IFACE,
+    BLUEZ_MESH_ELEMENT_IFACE,
+    BLUEZ_MESH_MANAGEMENT_IFACE,
+    BLUEZ_MESH_NETWORK_IFACE,
+    BLUEZ_MESH_NODE_IFACE,
+    DBUS_IFACE,
+    DBUS_OBJECT_MANAGER_IFACE,
+    ELEMENT_OBJECT_PATH,
     BluezMeshTransport,
     HciAdapterInfo,
     list_dedicated_usb_adapters,
@@ -179,3 +189,151 @@ def test_bluez_mesh_transport_implements_protocol_and_sends_and_receives(
         data=bytes([0xC3, 0x0A, 0x8B, 75]),
     )
     assert received == [(0x0002, OP_STATUS, bytes([75]))]
+
+
+@pytest.mark.asyncio
+async def test_bluez_mesh_transport_start_imports_app_key_exports_object_manager_and_stops(
+    tmp_path: Path,
+) -> None:
+    store = PersistentStateStore(tmp_path / "data")
+    cfg = _sample_mesh_config()
+    transport = BluezMeshTransport(
+        adapter="hci1",
+        config=cfg,
+        client_address=0x5C00,
+        state_store=store,
+    )
+
+    # Verify ObjectManager payload directly
+    managed = transport._object_manager_iface.get_managed_objects()  # noqa: SLF001
+    assert APP_OBJECT_PATH in managed
+    assert ELEMENT_OBJECT_PATH in managed
+    assert BLUEZ_MESH_APP_IFACE in managed[APP_OBJECT_PATH]
+    assert managed[APP_OBJECT_PATH][BLUEZ_MESH_APP_IFACE]["CompanyID"] == Variant("q", 0x0A8B)
+    assert BLUEZ_MESH_ELEMENT_IFACE in managed[ELEMENT_OBJECT_PATH]
+    assert managed[ELEMENT_OBJECT_PATH][BLUEZ_MESH_ELEMENT_IFACE]["VendorModels"] == Variant(
+        "a(qqa{sv})", [[0x0A8B, 0x0001, {}]]
+    )
+
+    dbus_iface = MagicMock()
+    dbus_iface.call_name_has_owner = AsyncMock(return_value=True)
+
+    network_iface = MagicMock()
+
+    async def _fake_import(*_args: object) -> None:
+        assert transport._app_iface.join_future is not None  # noqa: SLF001
+        transport._app_iface.join_future.set_result(0x123456789ABCDEF0)  # noqa: SLF001
+
+    network_iface.call_import = AsyncMock(side_effect=_fake_import)
+    network_iface.call_attach = AsyncMock(return_value=("/org/bluez/mesh/node0", []))
+
+    node_iface = MagicMock()
+    management_iface = MagicMock()
+    management_iface.call_import_app_key = AsyncMock(return_value=None)
+
+    def _get_proxy_object(_service: str, path: str, _intro: object) -> MagicMock:
+        proxy = MagicMock()
+        if path == "/org/freedesktop/DBus":
+            proxy.get_interface.return_value = dbus_iface
+        elif path == "/org/bluez/mesh":
+            proxy.get_interface.return_value = network_iface
+        elif path == "/org/bluez/mesh/node0":
+            proxy.get_interface.side_effect = lambda iface: (
+                node_iface
+                if iface == BLUEZ_MESH_NODE_IFACE
+                else management_iface
+            )
+        return proxy
+
+    mock_bus = MagicMock()
+    mock_bus.connect = AsyncMock(return_value=mock_bus)
+    mock_bus.introspect = AsyncMock(return_value=MagicMock())
+    mock_bus.get_proxy_object = MagicMock(side_effect=_get_proxy_object)
+    mock_bus.export = MagicMock()
+    mock_bus.disconnect = MagicMock()
+
+    with patch("app.mesh_transport.MessageBus", return_value=mock_bus):
+        await transport.start()
+
+    exported_ifaces = [
+        (call.args[0], call.args[1].name) for call in mock_bus.export.call_args_list
+    ]
+    assert (APP_OBJECT_PATH, DBUS_OBJECT_MANAGER_IFACE) in exported_ifaces
+    assert (APP_OBJECT_PATH, BLUEZ_MESH_APP_IFACE) in exported_ifaces
+    assert (ELEMENT_OBJECT_PATH, BLUEZ_MESH_ELEMENT_IFACE) in exported_ifaces
+
+    network_iface.call_import.assert_awaited_once()
+    network_iface.call_attach.assert_awaited_once_with(
+        APP_OBJECT_PATH, 0x123456789ABCDEF0
+    )
+    management_iface.call_import_app_key.assert_awaited_once_with(
+        cfg.net_key_index,
+        cfg.app_key_index,
+        bytes.fromhex(cfg.app_key),
+    )
+    assert (store.data_dir / "bluez_mesh_token").read_text(encoding="utf-8").strip() == "123456789abcdef0"
+
+    await transport.stop()
+    mock_bus.disconnect.assert_called_once()
+    assert transport._node_iface is None  # noqa: SLF001
+
+
+@pytest.mark.asyncio
+async def test_bluez_mesh_transport_start_attaches_existing_token_and_ignores_already_exists(
+    tmp_path: Path,
+) -> None:
+    store = PersistentStateStore(tmp_path / "data")
+    store.data_dir.mkdir(parents=True, exist_ok=True)
+    (store.data_dir / "bluez_mesh_token").write_text("0000000000000042\n", encoding="utf-8")
+
+    transport = BluezMeshTransport(
+        adapter="hci1",
+        config=_sample_mesh_config(),
+        client_address=0x5C00,
+        state_store=store,
+    )
+
+    dbus_iface = MagicMock()
+    dbus_iface.call_name_has_owner = AsyncMock(return_value=True)
+
+    network_iface = MagicMock()
+    network_iface.call_import = AsyncMock()
+    network_iface.call_attach = AsyncMock(return_value=("/org/bluez/mesh/node0", []))
+
+    node_iface = MagicMock()
+    management_iface = MagicMock()
+    management_iface.call_import_app_key = AsyncMock(
+        side_effect=DBusError(
+            ErrorType.FAILED,
+            "AlreadyExists",
+        )
+    )
+
+    def _get_proxy_object(_service: str, path: str, _intro: object) -> MagicMock:
+        proxy = MagicMock()
+        if path == "/org/freedesktop/DBus":
+            proxy.get_interface.return_value = dbus_iface
+        elif path == "/org/bluez/mesh":
+            proxy.get_interface.return_value = network_iface
+        elif path == "/org/bluez/mesh/node0":
+            proxy.get_interface.side_effect = lambda iface: (
+                node_iface
+                if iface == BLUEZ_MESH_NODE_IFACE
+                else management_iface
+            )
+        return proxy
+
+    mock_bus = MagicMock()
+    mock_bus.connect = AsyncMock(return_value=mock_bus)
+    mock_bus.introspect = AsyncMock(return_value=MagicMock())
+    mock_bus.get_proxy_object = MagicMock(side_effect=_get_proxy_object)
+    mock_bus.export = MagicMock()
+    mock_bus.disconnect = MagicMock()
+
+    with patch("app.mesh_transport.MessageBus", return_value=mock_bus):
+        await transport.start()
+
+    network_iface.call_import.assert_not_awaited()
+    network_iface.call_attach.assert_awaited_once_with(APP_OBJECT_PATH, 0x42)
+    management_iface.call_import_app_key.assert_awaited_once()
+    await transport.stop()

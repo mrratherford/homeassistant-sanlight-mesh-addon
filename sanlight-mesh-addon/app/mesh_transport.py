@@ -2,6 +2,7 @@
 
 import asyncio
 from collections.abc import Callable
+import contextlib
 from dataclasses import dataclass
 import logging
 import os
@@ -10,7 +11,7 @@ import re
 import subprocess
 import uuid
 
-from dbus_fast import BusType, Variant
+from dbus_fast import BusType, DBusError, Variant
 from dbus_fast.aio import MessageBus
 from dbus_fast.service import PropertyAccess, ServiceInterface, dbus_property, method
 
@@ -19,10 +20,16 @@ from app.mesh_cdb import MeshConfig
 
 _LOGGER = logging.getLogger(__name__)
 
+DBUS_SERVICE = "org.freedesktop.DBus"
+DBUS_PATH = "/org/freedesktop/DBus"
+DBUS_IFACE = "org.freedesktop.DBus"
+DBUS_OBJECT_MANAGER_IFACE = "org.freedesktop.DBus.ObjectManager"
+
 BLUEZ_MESH_SERVICE = "org.bluez.mesh"
 BLUEZ_MESH_PATH = "/org/bluez/mesh"
 BLUEZ_MESH_NETWORK_IFACE = "org.bluez.mesh.Network1"
 BLUEZ_MESH_NODE_IFACE = "org.bluez.mesh.Node1"
+BLUEZ_MESH_MANAGEMENT_IFACE = "org.bluez.mesh.Management1"
 BLUEZ_MESH_APP_IFACE = "org.bluez.mesh.Application1"
 BLUEZ_MESH_ELEMENT_IFACE = "org.bluez.mesh.Element1"
 
@@ -174,6 +181,38 @@ def list_dedicated_usb_adapters(
     )
 
 
+class _ObjectManager(ServiceInterface):
+    """D-Bus ``org.freedesktop.DBus.ObjectManager`` interface for BlueZ Mesh."""
+
+    def __init__(self, app_path: str, element_path: str) -> None:
+        super().__init__(DBUS_OBJECT_MANAGER_IFACE)
+        self._app_path = app_path
+        self._element_path = element_path
+
+    def get_managed_objects(self) -> dict[str, dict[str, dict[str, Variant]]]:
+        """Return managed ``Application1`` and ``Element1`` objects and properties."""
+        return {
+            self._app_path: {
+                BLUEZ_MESH_APP_IFACE: {
+                    "CompanyID": Variant("q", 0x0A8B),
+                    "ProductID": Variant("q", 0x0001),
+                    "VersionID": Variant("q", 0x0001),
+                }
+            },
+            self._element_path: {
+                BLUEZ_MESH_ELEMENT_IFACE: {
+                    "Index": Variant("y", 0),
+                    "Models": Variant("a(qa{sv})", []),
+                    "VendorModels": Variant("a(qqa{sv})", [[0x0A8B, 0x0001, {}]]),
+                }
+            },
+        }
+
+    @method()
+    def GetManagedObjects(self) -> "a{oa{sa{sv}}}":  # type: ignore[name-defined]
+        return self.get_managed_objects()
+
+
 class _MeshApplication(ServiceInterface):
     """D-Bus ``org.bluez.mesh.Application1`` interface."""
 
@@ -302,7 +341,11 @@ class BluezMeshTransport:
         self._message_callback: Callable[[int, int, bytes], None] | None = None
         self._bus: MessageBus | None = None
         self._node_iface: object | None = None
+        self._meshd_process: asyncio.subprocess.Process | None = None
         self._element_path = ELEMENT_OBJECT_PATH
+        self._object_manager_iface = _ObjectManager(
+            APP_OBJECT_PATH, ELEMENT_OBJECT_PATH
+        )
         self._app_iface = _MeshApplication()
         self._element_iface = _MeshElement(self.handle_message_received)
 
@@ -329,9 +372,68 @@ class BluezMeshTransport:
         if self._message_callback is not None:
             self._message_callback(source, opcode, payload)
 
+    async def _is_bluez_mesh_available(self, bus: MessageBus) -> bool:
+        try:
+            dbus_intro = await bus.introspect(DBUS_SERVICE, DBUS_PATH)
+            dbus_proxy = bus.get_proxy_object(DBUS_SERVICE, DBUS_PATH, dbus_intro)
+            dbus_iface = dbus_proxy.get_interface(DBUS_IFACE)
+            return bool(await dbus_iface.call_name_has_owner(BLUEZ_MESH_SERVICE))
+        except Exception:
+            return False
+
+    async def _ensure_meshd_running(self, bus: MessageBus) -> None:
+        if await self._is_bluez_mesh_available(bus):
+            return
+
+        match = re.match(r"^hci(\d+)$", self.adapter.lower())
+        if not match:
+            raise RuntimeError(
+                f"Cannot start bluetooth-meshd for invalid adapter {self.adapter!r}."
+            )
+        hci_index = match.group(1)
+        if hci_index == "0":
+            raise RuntimeError("Refusing to start bluetooth-meshd on hci0.")
+
+        # Ensure adapter is down so bluetooth-meshd can claim HCI_CHANNEL_USER cleanly.
+        with contextlib.suppress(OSError):
+            down_proc = await asyncio.create_subprocess_exec(
+                "hciconfig",
+                f"hci{hci_index}",
+                "down",
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            await down_proc.wait()
+
+        mesh_storage = self._state_store.data_dir / "bluetooth-mesh"
+        mesh_storage.mkdir(parents=True, exist_ok=True)
+        self._meshd_process = await asyncio.create_subprocess_exec(
+            "bluetooth-meshd",
+            "--nodetach",
+            "--config",
+            str(mesh_storage),
+            "--io",
+            f"generic:{hci_index}",
+        )
+
+        deadline = asyncio.get_running_loop().time() + 10.0
+        while asyncio.get_running_loop().time() < deadline:
+            if await self._is_bluez_mesh_available(bus):
+                return
+            if self._meshd_process.returncode is not None:
+                raise RuntimeError(
+                    f"bluetooth-meshd exited early with code {self._meshd_process.returncode}"
+                )
+            await asyncio.sleep(0.2)
+
+        raise RuntimeError("Timed out waiting for org.bluez.mesh on system D-Bus.")
+
     async def start(self) -> None:
         """Connect to ``org.bluez.mesh`` on the system D-Bus and attach/import node."""
         self._bus = await MessageBus(bus_type=BusType.SYSTEM).connect()
+        await self._ensure_meshd_running(self._bus)
+
+        self._bus.export(APP_OBJECT_PATH, self._object_manager_iface)
         self._bus.export(APP_OBJECT_PATH, self._app_iface)
         self._bus.export(ELEMENT_OBJECT_PATH, self._element_iface)
 
@@ -374,13 +476,29 @@ class BluezMeshTransport:
             BLUEZ_MESH_SERVICE, node_path, node_introspection
         )
         self._node_iface = node_proxy.get_interface(BLUEZ_MESH_NODE_IFACE)
+        management = node_proxy.get_interface(BLUEZ_MESH_MANAGEMENT_IFACE)
+        try:
+            await management.call_import_app_key(
+                self._config.net_key_index,
+                self._config.app_key_index,
+                bytes.fromhex(self._config.app_key),
+            )
+        except DBusError as exc:
+            if "AlreadyExists" not in (exc.type or "") and "AlreadyExists" not in str(exc):
+                raise
 
     async def stop(self) -> None:
-        """Disconnect from the system D-Bus."""
+        """Disconnect from the system D-Bus and terminate any managed daemon."""
         self._node_iface = None
         if self._bus is not None:
             self._bus.disconnect()
             self._bus = None
+        if self._meshd_process is not None:
+            if self._meshd_process.returncode is None:
+                self._meshd_process.terminate()
+                with contextlib.suppress(asyncio.TimeoutError):
+                    await asyncio.wait_for(self._meshd_process.wait(), timeout=5.0)
+            self._meshd_process = None
 
     async def send_vendor_message(
         self, dst: int, opcode: int, payload: bytes
@@ -396,4 +514,4 @@ class BluezMeshTransport:
             {},
             frame,
         )
-        self._state_store.next_seq_num()
+        await asyncio.to_thread(self._state_store.next_seq_num)
