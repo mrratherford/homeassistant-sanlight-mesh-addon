@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Callable
 import contextlib
 from dataclasses import dataclass
+import json
 import logging
 import os
 from pathlib import Path
@@ -413,6 +414,22 @@ class BluezMeshTransport:
         if waiter is not None and not waiter.done():
             waiter.set_result(payload)
 
+    def _read_local_node_unicast_address(self) -> int | None:
+        mesh_storage = self._state_store.data_dir / "bluetooth-mesh"
+        if not mesh_storage.is_dir():
+            return None
+        for node_json in sorted(mesh_storage.glob("*/node.json")):
+            try:
+                data = json.loads(node_json.read_text(encoding="utf-8"))
+                raw_addr = data.get("unicastAddress")
+                if isinstance(raw_addr, str) and raw_addr.strip():
+                    return int(raw_addr.strip(), 16)
+                if isinstance(raw_addr, int) and not isinstance(raw_addr, bool):
+                    return raw_addr
+            except Exception:
+                continue
+        return None
+
     async def _send_local_config_and_wait(
         self,
         description: str,
@@ -591,6 +608,16 @@ class BluezMeshTransport:
             if "AlreadyExists" not in (exc.type or "") and "AlreadyExists" not in str(exc):
                 raise
 
+        local_addr = self._read_local_node_unicast_address() or self.client_address
+        if local_addr != self.client_address:
+            _LOGGER.warning(
+                "Local BlueZ node.json unicastAddress is 0x%04X (configured client_address=0x%04X); "
+                "using 0x%04X for local ConfigAppKeyAdd/ConfigModelAppBind.",
+                local_addr,
+                self.client_address,
+                local_addr,
+            )
+
         app_key_bytes = bytes.fromhex(self._config.app_key)
         key_indexes = bytes(
             [
@@ -605,7 +632,7 @@ class BluezMeshTransport:
             "ConfigAppKeyAdd",
             lambda: self._node_iface.call_dev_key_send(  # type: ignore[attr-defined]
                 self._element_path,
-                self.client_address,
+                local_addr,
                 False,
                 self._config.net_key_index,
                 {},
@@ -616,7 +643,7 @@ class BluezMeshTransport:
 
         bind_payload = _encode_opcode(0x803D) + struct.pack(
             "<HHHH",
-            self.client_address,
+            local_addr,
             self._config.app_key_index,
             0x0A8B,
             0x0001,
@@ -625,7 +652,7 @@ class BluezMeshTransport:
             "ConfigModelAppBind",
             lambda: self._node_iface.call_dev_key_send(  # type: ignore[attr-defined]
                 self._element_path,
-                self.client_address,
+                local_addr,
                 False,
                 self._config.net_key_index,
                 {},

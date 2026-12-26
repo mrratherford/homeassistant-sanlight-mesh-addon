@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.12 (2026-12-26)
+
+- Liest die tatsächliche lokale `unicastAddress` aus `bluetooth-mesh/*/node.json` und verwendet sie als Ziel für `ConfigAppKeyAdd` und `ConfigModelAppBind` (verhindert, dass bei abweichender `client_unicast_address` in `state.json` an die falsche Adresse gesendet wird).
+
 ## 0.1.11 (2026-12-26)
 
 - SIG Configuration Client Modell (`0x0001`) auf Element 0 ergänzt (`Models: [[0x0001, {}]]`), damit `bluetooth-meshd` `ConfigAppKeyStatus`/`ConfigModelAppStatus` über `DevKeyMessageReceived` an Element 0 zustellt.
