@@ -81,7 +81,18 @@ if [[ -n "${ADAPTER}" && "${ADAPTER}" =~ ^hci([0-9]+)$ ]]; then
   if [[ "${HCI_INDEX}" != "0" ]]; then
     hciconfig "hci${HCI_INDEX}" down 2>/dev/null || true
     MESHD_BIN="$(command -v bluetooth-meshd || echo /usr/lib/bluetooth/bluetooth-meshd)"
-    "${MESHD_BIN}" --nodetach --storage "${MESH_STORAGE_DIR}" --io "generic:${HCI_INDEX}" &
+    MESHD_ARGS=(--nodetach --storage "${MESH_STORAGE_DIR}" --io "generic:${HCI_INDEX}")
+    if [[ -f "${DATA_DIR}/options.json" ]] && python3 -c '
+import json, sys
+try:
+    with open(sys.argv[1], "r", encoding="utf-8") as fh:
+        sys.exit(0 if json.load(fh).get("log_level") == "debug" else 1)
+except Exception:
+    sys.exit(1)
+' "${DATA_DIR}/options.json"; then
+      MESHD_ARGS+=(--debug)
+    fi
+    "${MESHD_BIN}" "${MESHD_ARGS[@]}" &
     MESHD_PID=$!
 
     for _ in $(seq 1 50); do

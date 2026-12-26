@@ -205,7 +205,7 @@ class _ObjectManager(ServiceInterface):
             self._element_path: {
                 BLUEZ_MESH_ELEMENT_IFACE: {
                     "Index": Variant("y", 0),
-                    "Models": Variant("a(qa{sv})", []),
+                    "Models": Variant("a(qa{sv})", [[0x0001, {}]]),
                     "VendorModels": Variant("a(qqa{sv})", [[0x0A8B, 0x0001, {}]]),
                 }
             },
@@ -264,7 +264,7 @@ class _MeshElement(ServiceInterface):
 
     @dbus_property(access=PropertyAccess.READ)
     def Models(self) -> "a(qa{sv})":  # type: ignore[name-defined]
-        return []
+        return [[0x0001, {}]]
 
     @dbus_property(access=PropertyAccess.READ)
     def VendorModels(self) -> "a(qqa{sv})":  # type: ignore[name-defined]
