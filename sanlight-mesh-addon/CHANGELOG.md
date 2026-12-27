@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1 (2026-12-27)
+
+- Fehlendes Verzeichnis-Leserecht `/app/ r,` (sowie `/etc/`, `/proc/`, `/sys/`, `/dev/`, `/usr/`, `/lib/`, `/bin/`, `/sbin/`) in `apparmor.txt` ergänzt (`ModuleNotFoundError: No module named 'app'` beim Start von `0.2.0`).
+
 ## 0.2.0 (2026-12-27)
 
 - Deutsches `README.md` mit Hardware-Empfehlungen (`bcm43438-bt` vs. Realtek `RTL8761B`), Installations-Badge und Sicherheitshinweis ergänzt.

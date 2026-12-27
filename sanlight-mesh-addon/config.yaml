@@ -1,6 +1,6 @@
 name: SANlight Evo 5 Bluetooth Mesh
 description: Bridges SANlight Evo 5 Bluetooth Mesh dimmers via a dedicated Bluetooth adapter to Home Assistant MQTT Auto-Discovery.
-version: "0.2.0"
+version: "0.2.1"
 slug: sanlight_mesh
 # Prebuilt GHCR images are built by .github/workflows/release.yml on v* tags.
 # Enable `image:` once the first v0.2.0 image is published to GHCR (kept commented so local builds work out of the box beforehand):
