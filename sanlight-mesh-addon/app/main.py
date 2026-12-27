@@ -335,6 +335,30 @@ class AddonRuntime:
         client_address: int,
     ) -> None:
         """Start mesh/MQTT runtime and persist configuration only on success."""
+        previous_adapter = (
+            self.transport.adapter
+            if self.transport is not None
+            else self.state_store.load().adapter
+        )
+        if previous_adapter and previous_adapter.lower() != adapter.lower():
+            _LOGGER.info(
+                "Switching Bluetooth adapter from %s to %s; restarting bluetooth-meshd",
+                previous_adapter,
+                adapter,
+            )
+            await self._stop_mesh_pipeline()
+            with contextlib.suppress(OSError):
+                proc = await asyncio.create_subprocess_exec(
+                    "pkill",
+                    "-TERM",
+                    "-x",
+                    "bluetooth-meshd",
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.DEVNULL,
+                )
+                await proc.wait()
+                await asyncio.sleep(0.5)
+
         await self._start_mesh_pipeline(adapter, mesh_config, client_address)
         all_adapters = self.list_all_adapters()
         allow_any_hci0 = any(

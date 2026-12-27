@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.21 (2026-12-27)
+
+- Beendet beim Adapterwechsel (`POST /adapter`) einen laufenden `bluetooth-meshd`-Prozess sauber per `SIGTERM`, damit `bluetooth-meshd` sofort mit dem neuen `--io generic:<index>` startet (ohne manuellen Add-on-Neustart).
+
 ## 0.1.20 (2026-12-26)
 
 - Erlaubt jetzt auch die Auswahl und Nutzung des internen Bluetooth-Adapters (z. B. `hci1` / `bcm43438-bt`), wenn Home Assistant stattdessen den externen USB-Stick verwendet.
