@@ -110,13 +110,14 @@ def _build_brightness_sensor_discovery_payload(
     availability_topic: str,
     model: str,
 ) -> str:
+    # Omit unit_of_measurement and state_class so Home Assistant records every
+    # dimming change in the Activity / Logbook feed instead of suppressing it as
+    # a numeric measurement.
     payload = {
         "name": "Helligkeit",
         "unique_id": f"{device_unique_id}_brightness",
         "state_topic": state_topic,
-        "value_template": "{{ value_json.brightness }}",
-        "unit_of_measurement": "%",
-        "state_class": "measurement",
+        "value_template": "{{ value_json.brightness }} %",
         "icon": "mdi:brightness-percent",
         "availability_topic": availability_topic,
         "payload_available": "online",

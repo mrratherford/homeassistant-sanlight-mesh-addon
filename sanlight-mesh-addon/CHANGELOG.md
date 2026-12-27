@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.23 (2026-12-27)
+
+- `unit_of_measurement` und `state_class` beim `Helligkeit`-Sensor entfernt (`value_template: "{{ value_json.brightness }} %"`), damit Home Assistant jede Dimm-Änderung tatsächlich im **Activity / Logbuch** anzeigt (numerische `measurement`-Sensoren blendet HA dort automatisch aus).
+
 ## 0.1.22 (2026-12-27)
 
 - Ergänzt pro Lampe und Gruppe einen MQTT-Discovery-Sensor **`Helligkeit` (`%`)** am selben Gerät, sodass jede Dimm-Änderung automatisch in Home Assistants **Aktivitäten / Logbuch** und im Verlauf sichtbar ist.
