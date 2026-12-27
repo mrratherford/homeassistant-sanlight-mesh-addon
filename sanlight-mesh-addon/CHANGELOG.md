@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.22 (2026-12-27)
+
+- Ergänzt pro Lampe und Gruppe einen MQTT-Discovery-Sensor **`Helligkeit` (`%`)** am selben Gerät, sodass jede Dimm-Änderung automatisch in Home Assistants **Aktivitäten / Logbuch** und im Verlauf sichtbar ist.
+
 ## 0.1.21 (2026-12-27)
 
 - Beendet beim Adapterwechsel (`POST /adapter`) einen laufenden `bluetooth-meshd`-Prozess sauber per `SIGTERM`, damit `bluetooth-meshd` sofort mit dem neuen `--io generic:<index>` startet (ohne manuellen Add-on-Neustart).

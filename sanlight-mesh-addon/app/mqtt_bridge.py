@@ -36,8 +36,16 @@ def _lamp_discovery_topic(addr: int) -> str:
     return f"homeassistant/light/sanlight_{_hex_addr(addr)}/config"
 
 
+def _lamp_brightness_discovery_topic(addr: int) -> str:
+    return f"homeassistant/sensor/sanlight_{_hex_addr(addr)}/brightness/config"
+
+
 def _group_discovery_topic(addr: int) -> str:
     return f"homeassistant/light/sanlight_group_{_hex_addr(addr)}/config"
+
+
+def _group_brightness_discovery_topic(addr: int) -> str:
+    return f"homeassistant/sensor/sanlight_group_{_hex_addr(addr)}/brightness/config"
 
 
 def _lamp_state_topic(addr: int) -> str:
@@ -87,6 +95,35 @@ def _build_light_discovery_payload(
         "device": {
             "identifiers": [unique_id],
             "name": name,
+            "manufacturer": "SANlight",
+            "model": model,
+        },
+    }
+    return json.dumps(payload)
+
+
+def _build_brightness_sensor_discovery_payload(
+    *,
+    device_name: str,
+    device_unique_id: str,
+    state_topic: str,
+    availability_topic: str,
+    model: str,
+) -> str:
+    payload = {
+        "name": "Helligkeit",
+        "unique_id": f"{device_unique_id}_brightness",
+        "state_topic": state_topic,
+        "value_template": "{{ value_json.brightness }}",
+        "unit_of_measurement": "%",
+        "state_class": "measurement",
+        "icon": "mdi:brightness-percent",
+        "availability_topic": availability_topic,
+        "payload_available": "online",
+        "payload_not_available": "offline",
+        "device": {
+            "identifiers": [device_unique_id],
+            "name": device_name,
             "manufacturer": "SANlight",
             "model": model,
         },
@@ -158,28 +195,50 @@ class MqttBridge:
     def _publish_lamp_discovery(self, lamp: LampNode) -> None:
         addr = lamp.unicast_address
         name = lamp.name or f"SANlight 0x{addr:04X}"
+        unique_id = f"sanlight_{_hex_addr(addr)}"
         payload = _build_light_discovery_payload(
             name=name,
-            unique_id=f"sanlight_{_hex_addr(addr)}",
+            unique_id=unique_id,
             state_topic=_lamp_state_topic(addr),
             command_topic=_lamp_command_topic(addr),
             availability_topic=_lamp_availability_topic(addr),
             model="EVO 5",
         )
         self._mqtt.publish(_lamp_discovery_topic(addr), payload, retain=True)
+        sensor_payload = _build_brightness_sensor_discovery_payload(
+            device_name=name,
+            device_unique_id=unique_id,
+            state_topic=_lamp_state_topic(addr),
+            availability_topic=_lamp_availability_topic(addr),
+            model="EVO 5",
+        )
+        self._mqtt.publish(
+            _lamp_brightness_discovery_topic(addr), sensor_payload, retain=True
+        )
 
     def _publish_group_discovery(self, group: MeshGroup) -> None:
         addr = group.address
         name = group.name or f"SANlight Group 0x{addr:04X}"
+        unique_id = f"sanlight_group_{_hex_addr(addr)}"
         payload = _build_light_discovery_payload(
             name=name,
-            unique_id=f"sanlight_group_{_hex_addr(addr)}",
+            unique_id=unique_id,
             state_topic=_group_state_topic(addr),
             command_topic=_group_command_topic(addr),
             availability_topic=_group_availability_topic(addr),
             model="EVO 5 Group",
         )
         self._mqtt.publish(_group_discovery_topic(addr), payload, retain=True)
+        sensor_payload = _build_brightness_sensor_discovery_payload(
+            device_name=name,
+            device_unique_id=unique_id,
+            state_topic=_group_state_topic(addr),
+            availability_topic=_group_availability_topic(addr),
+            model="EVO 5 Group",
+        )
+        self._mqtt.publish(
+            _group_brightness_discovery_topic(addr), sensor_payload, retain=True
+        )
 
     def publish_discovery(self, config: MeshConfig) -> None:
         """Publish Home Assistant MQTT Discovery configs for all lamps and groups."""
@@ -203,6 +262,9 @@ class MqttBridge:
             self._mqtt.publish(
                 _lamp_discovery_topic(lamp.unicast_address), "", retain=True
             )
+            self._mqtt.publish(
+                _lamp_brightness_discovery_topic(lamp.unicast_address), "", retain=True
+            )
 
         for group in diff.added_groups:
             self._publish_group_discovery(group)
@@ -211,6 +273,9 @@ class MqttBridge:
         for group in diff.removed_groups:
             self._mqtt.publish(
                 _group_discovery_topic(group.address), "", retain=True
+            )
+            self._mqtt.publish(
+                _group_brightness_discovery_topic(group.address), "", retain=True
             )
 
     def _publish_entity_state(
