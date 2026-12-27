@@ -52,9 +52,11 @@ Zusätzlich zur `light`-Entität legt das Add-on pro Lampe und Gruppe einen MQTT
 - `21 %`–`100 %` werden 1:1 übernommen.
 - `ON` ohne explizite Helligkeit stellt die zuletzt bekannte Helligkeit (`>= 20 %`, Fallback `default_turn_on_brightness`) wieder her.
 
-## Sicherheitshinweis
+## Hinweis & Support
 
-> **Achtung:** Die Datei `SANlightMesh.json` enthält alle geheimen Schlüssel deines Bluetooth-Mesh-Netzwerks (`NetKey`, `AppKey` und sämtliche `DeviceKeys`). Teile diese Datei **niemals** öffentlich (z. B. in GitHub-Issues oder Foren) und sichere Backups entsprechend geschützt.
+Dieses Add-on wurde **privat entwickelt** und steht in keiner Verbindung zum Hersteller **SANlight**. SANlight übernimmt **keinen Support** für dieses Add-on.
+
+Bei Fragen, Fehlern oder Verbesserungsvorschlägen öffne bitte ein [Issue im Repository](https://github.com/mrratherford/homeassistant-sanlight-mesh-addon/issues).
 
 ## Optionen
 

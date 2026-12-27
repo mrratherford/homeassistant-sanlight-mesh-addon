@@ -28,9 +28,15 @@ Home Assistant OS Add-on zur lokalen Steuerung von **SANlight Evo 5** Leuchten �
 2. Installiere **SANlight Evo 5 Bluetooth Mesh** und starte das Add-on.
 3. Öffne die **Web-Oberfläche (Ingress)**, wähle den dedizierten Bluetooth-Adapter und lade deine `SANlightMesh.json` hoch.
 
-## Sicherheitshinweis
+## Hinweis & Support
 
-> **Wichtig:** Die Datei `SANlightMesh.json` enthält die geheimen Schlüssel deines Bluetooth-Mesh-Netzwerks (`NetKey`, `AppKey` und alle `DeviceKeys`). Gib diese Datei **niemals** öffentlich weiter und lade sie nicht in Issues, Foren oder Git-Repositories hoch.
+Dieses Add-on wurde **privat entwickelt** und steht in keiner Verbindung zum Hersteller **SANlight**. SANlight übernimmt **keinen Support** für dieses Add-on.
+
+Bei Fragen, Fehlern oder Verbesserungsvorschlägen öffne bitte ein [Issue in diesem Repository](https://github.com/mrratherford/homeassistant-sanlight-mesh-addon/issues).
+
+## KI-Hinweis (AI Disclaimer)
+
+Die Entwicklungsarbeit an diesem Projekt wurde zum Großteil durch **KI** geleistet und wäre ohne deren Unterstützung nicht möglich gewesen.
 
 ## Dokumentation & Lizenz
 
