@@ -92,7 +92,8 @@ def test_publish_discovery_lamps_and_groups(tmp_path: Path) -> None:
     payload_str, retain = topics["homeassistant/light/sanlight_0001/config"][-1]
     assert retain is True
     payload = json.loads(payload_str)
-    assert payload["name"] == "EVO 5 Links"
+    assert payload["name"] is None
+    assert payload["device"]["name"] == "EVO 5 Links"
     assert payload["unique_id"] == "sanlight_0001"
     assert payload["schema"] == "json"
     assert payload["brightness"] is True
@@ -104,10 +105,33 @@ def test_publish_discovery_lamps_and_groups(tmp_path: Path) -> None:
     group_payload_str, group_retain = topics["homeassistant/light/sanlight_group_c000/config"][-1]
     assert group_retain is True
     group_payload = json.loads(group_payload_str)
-    assert group_payload["name"] == "Blütezelt"
+    assert group_payload["name"] is None
+    assert group_payload["device"]["name"] == "Blütezelt"
     assert group_payload["unique_id"] == "sanlight_group_c000"
     assert group_payload["brightness_scale"] == 100
     assert group_payload["availability_topic"] == "sanlight/group/c000/availability"
+
+    assert "homeassistant/sensor/sanlight_0001/brightness/config" in topics
+    sensor_payload_str, sensor_retain = topics[
+        "homeassistant/sensor/sanlight_0001/brightness/config"
+    ][-1]
+    assert sensor_retain is True
+    sensor_payload = json.loads(sensor_payload_str)
+    assert sensor_payload["name"] == "Helligkeit"
+    assert sensor_payload["value_template"] == "{{ value_json.brightness }} %"
+    assert "unit_of_measurement" not in sensor_payload
+    assert "state_class" not in sensor_payload
+    assert sensor_payload["device"]["name"] == "EVO 5 Links"
+
+    assert "homeassistant/sensor/sanlight_group_c000/brightness/config" in topics
+    group_sensor_payload = json.loads(
+        topics["homeassistant/sensor/sanlight_group_c000/brightness/config"][-1][0]
+    )
+    assert group_sensor_payload["name"] == "Helligkeit"
+    assert group_sensor_payload["value_template"] == "{{ value_json.brightness }} %"
+    assert "unit_of_measurement" not in group_sensor_payload
+    assert "state_class" not in group_sensor_payload
+    assert group_sensor_payload["device"]["name"] == "Blütezelt"
 
 
 def test_apply_diff_keeps_existing_publishes_new_and_clears_removed(tmp_path: Path) -> None:
@@ -142,7 +166,9 @@ def test_apply_diff_keeps_existing_publishes_new_and_clears_removed(tmp_path: Pa
     assert "homeassistant/light/sanlight_0003/config" in topics
     added_payload, added_retain = topics["homeassistant/light/sanlight_0003/config"][-1]
     assert added_retain is True
-    assert json.loads(added_payload)["name"] == "EVO 5 Neu"
+    added_data = json.loads(added_payload)
+    assert added_data["name"] is None
+    assert added_data["device"]["name"] == "EVO 5 Neu"
 
     assert "homeassistant/light/sanlight_group_c002/config" in topics
     assert topics["homeassistant/light/sanlight_group_c002/config"][-1][1] is True
@@ -291,3 +317,33 @@ async def test_failed_command_before_last_seen_does_not_publish_fabricated_off(
     topics = mqtt.by_topic()
     assert topics["sanlight/light/0001/availability"] == [("offline", True)]
     assert "sanlight/light/0001/state" not in topics
+
+
+def test_sync_groups_for_lamp_publishes_group_online_and_average_brightness(
+    tmp_path: Path,
+) -> None:
+    mqtt = FakeMqttClient()
+    queue = FakeCommandQueue()
+    store = PersistentStateStore(tmp_path)
+    bridge = MqttBridge(mqtt, queue, store)
+
+    lamp1 = _make_lamp(0x0001, "Links", groups=[0xC000])
+    lamp2 = _make_lamp(0x0002, "Rechts", groups=[0xC000])
+    group = MeshGroup(name="Zelt", address=0xC000, member_addresses=[0x0001, 0x0002])
+    bridge.register_config(_make_config([lamp1, lamp2], [group]))
+
+    queue.states[0x0001] = LampRuntimeState(
+        unicast_address=0x0001, online=True, is_on=True, brightness=60, last_seen=1.0
+    )
+    queue.states[0x0002] = LampRuntimeState(
+        unicast_address=0x0002, online=True, is_on=True, brightness=80, last_seen=1.0
+    )
+
+    bridge.publish_lamp_state(0x0001, is_on=True, brightness=60, available=True)
+
+    topics = mqtt.by_topic()
+    assert topics["sanlight/group/c000/availability"][-1] == ("online", True)
+    assert json.loads(topics["sanlight/group/c000/state"][-1][0]) == {
+        "state": "ON",
+        "brightness": 70,
+    }

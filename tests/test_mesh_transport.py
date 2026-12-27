@@ -26,6 +26,7 @@ from app.mesh_transport import (
     BluezMeshTransport,
     HciAdapterInfo,
     list_dedicated_usb_adapters,
+    validate_usb_adapter,
 )
 from app.sanlight_protocol import OP_SET_BRIGHTNESS, OP_STATUS
 
@@ -136,6 +137,17 @@ hci0:\tType: Primary  Bus: UART
             is_usb=True,
         )
     ]
+
+
+def test_validate_usb_adapter_usb_and_onboard_rules() -> None:
+    usb_adapters = [HciAdapterInfo("hci0", "AA:BB:CC:DD:EE:FF", "usb", True)]
+    assert validate_usb_adapter("hci0", usb_adapters) == "hci0"
+
+    uart_adapters = [HciAdapterInfo("hci1", "D8:3A:DD:B3:F3:3B", "uart", False)]
+    with pytest.raises(ValueError):
+        validate_usb_adapter("hci1", uart_adapters, allow_onboard=False)
+
+    assert validate_usb_adapter("hci1", uart_adapters, allow_onboard=True) == "hci1"
 
 
 @pytest.mark.parametrize("bad_adapter", ["hci0", " hci0 ", "HCI0", ""])

@@ -82,7 +82,7 @@ def _build_light_discovery_payload(
     model: str,
 ) -> str:
     payload = {
-        "name": name,
+        "name": None,
         "unique_id": unique_id,
         "schema": "json",
         "brightness": True,

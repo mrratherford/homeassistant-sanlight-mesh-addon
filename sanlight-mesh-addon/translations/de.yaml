@@ -1,0 +1,13 @@
+configuration:
+  poll_interval_seconds:
+    name: Status-Abfrageintervall (Sekunden)
+    description: Intervall in Sekunden für die regelmäßige Statusabfrage der Lampen (Fallback-Synchronisierung mit der SANlight App).
+  failure_threshold:
+    name: Fehlerschwelle für Offline-Status
+    description: Anzahl aufeinanderfolgender fehlgeschlagener Befehle oder Abfragen, bevor eine Lampe als nicht erreichbar (offline) markiert wird.
+  default_turn_on_brightness:
+    name: Standard-Einschalt-Helligkeit (%)
+    description: Fallback-Helligkeit in Prozent (20–100), wenn eine Lampe ohne explizite Helligkeitsangabe eingeschaltet wird und kein vorheriger Wert bekannt ist.
+  log_level:
+    name: Log-Level
+    description: Ausführlichkeit der Add-on-Protokolle (debug aktiviert zusätzlich --debug bei bluetooth-meshd).

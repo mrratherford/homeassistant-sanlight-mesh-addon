@@ -404,7 +404,7 @@ def _render_status_page(
     ]
 
     addr_hex = (
-        f"0x{state.client_unicast_address:04X}"
+        f"{state.client_unicast_address} (0x{state.client_unicast_address:04X})"
         if state.client_unicast_address is not None
         else "–"
     )

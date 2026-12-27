@@ -365,3 +365,45 @@ async def test_setup_error_keeps_json_and_explains_client_unicast_address(
         assert 'value="0x5C09"' in body
         assert runtime.pending_setup is not None
         assert runtime.pending_setup.filename == "SANlightMesh_Test.json"
+
+
+@pytest.mark.asyncio
+async def test_switch_adapter_and_status_shows_decimal_and_hex_client_address(
+    tmp_path: Path,
+) -> None:
+    store = PersistentStateStore(tmp_path)
+    adapters = [
+        HciAdapterInfo(
+            name="hci1",
+            address="AA:BB:CC:DD:EE:FF",
+            bus="usb",
+            is_usb=True,
+        ),
+        HciAdapterInfo(
+            name="hci2",
+            address="D8:3A:DD:B3:F3:3B",
+            bus="uart",
+            is_usb=False,
+        ),
+    ]
+    runtime = _FakeRuntime(store, adapters=adapters)
+    initial_raw = FIXTURE_PATH.read_text(encoding="utf-8")
+    initial_cfg = parse_sanlight_mesh_json(initial_raw)
+    await runtime.apply_setup("hci1", initial_raw, initial_cfg, 21)
+    runtime.apply_setup_calls.clear()
+
+    app = create_web_app(runtime)
+    async with TestClient(TestServer(app)) as client:
+        index_resp = await client.get("/")
+        assert index_resp.status == 200
+        index_body = await index_resp.text()
+        assert "21 (0x0015)" in index_body
+
+        form = FormData()
+        form.add_field("adapter", "hci2")
+        switch_resp = await client.post("/adapter", data=form)
+        assert switch_resp.status == 200
+        switch_body = await switch_resp.text()
+        assert "hci2" in switch_body
+        assert runtime.apply_setup_calls == [("hci2", 21)]
+        assert store.load().adapter == "hci2"

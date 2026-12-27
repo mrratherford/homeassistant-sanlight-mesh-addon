@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.0 (2026-12-27)
+
+- Deutsches `README.md` mit Hardware-Empfehlungen (`bcm43438-bt` vs. Realtek `RTL8761B`), Installations-Badge und Sicherheitshinweis ergänzt.
+- Standard-MIT-`LICENSE` und Add-on-`url` in `config.yaml` ergänzt.
+- Add-on-Übersetzungen (`translations/de.yaml` und `translations/en.yaml`) für alle Konfigurationsoptionen hinzugefügt.
+- `DOCS.md` um Adapter-Rollentausch, `Client-Unicast-Adresse` & Replay Protection List (RPL) inkl. Dezimal/Hex-Erklärung (`21` = `0x0015`), Sicherheitshinweis und `Helligkeit`-Logbuch-Hinweis erweitert.
+- Eigenes AppArmor-Profil (`apparmor.txt`) statt `apparmor: false` sowie GitHub-Actions-Workflow für GHCR-Container-Builds (`image:`) ergänzt.
+- Saubere MQTT-`light`-Entitätsnamen (ohne doppelten Gerätenamen), `dec (hex)`-Anzeige in der Web-UI und erweiterte Unit-Tests.
+
 ## 0.1.24 (2026-12-27)
 
 - Add-on-Icon (`icon.png`, 256×256) und Logo (`logo.png`, 512×512) für den Home Assistant Add-on Store ergänzt.

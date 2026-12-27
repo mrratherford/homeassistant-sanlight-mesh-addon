@@ -1,0 +1,13 @@
+configuration:
+  poll_interval_seconds:
+    name: Poll interval (seconds)
+    description: Interval in seconds for periodic lamp status polling (fallback sync with the SANlight app).
+  failure_threshold:
+    name: Failure threshold
+    description: Number of consecutive failed commands or polls before marking a lamp as offline.
+  default_turn_on_brightness:
+    name: Default turn-on brightness (%)
+    description: Fallback brightness percentage (20–100) used when turning on a lamp without an explicit brightness and no previously known value.
+  log_level:
+    name: Log level
+    description: Verbosity of add-on logs (debug also passes --debug to bluetooth-meshd).

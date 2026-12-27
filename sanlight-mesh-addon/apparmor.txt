@@ -1,0 +1,71 @@
+#include <tunables/global>
+
+profile sanlight_mesh flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  # Capabilities required by modprobe, hciconfig, dbus-daemon, and bluetooth-meshd
+  capability net_admin,
+  capability net_raw,
+  capability sys_admin,
+  capability sys_module,
+  capability setuid,
+  capability setgid,
+  capability dac_override,
+  capability chown,
+  capability fowner,
+  capability kill,
+
+  # Network families (alg for AF_ALG ccm(aes), bluetooth for AF_BLUETOOTH/BTPROTO_HCI)
+  network unix,
+  network inet,
+  network inet6,
+  network netlink,
+  network bluetooth,
+  network alg,
+
+  # Signals between run.sh, dbus-daemon, bluetooth-meshd, and python3
+  signal (send,receive),
+
+  # D-Bus (container-local system bus for org.bluez.mesh and org.freedesktop.DBus)
+  dbus bind
+    bus=system
+    name=org.bluez.mesh,
+  dbus bind
+    bus=system
+    name=org.freedesktop.DBus,
+  dbus (send, receive)
+    bus=system
+    peer=(name=org.bluez.mesh),
+  dbus (send, receive)
+    bus=system
+    peer=(name=org.freedesktop.DBus),
+  dbus (send, receive)
+    bus=system
+    peer=(name=":*"),
+
+  # File access
+  /data/ rwk,
+  /data/** rwk,
+  /run/dbus/ rwk,
+  /run/dbus/** rwk,
+  /var/run/dbus/ rwk,
+  /var/run/dbus/** rwk,
+  /var/lib/bluetooth/ rwk,
+  /var/lib/bluetooth/** rwk,
+  /tmp/ rwk,
+  /tmp/** rwk,
+  /etc/** r,
+  /etc/ld.so.cache r,
+  /etc/dbus-1/** r,
+  /proc/** r,
+  /sys/** r,
+  /dev/** rw,
+  /usr/** ixr,
+  /usr/** mr,
+  /usr/share/dbus-1/** r,
+  /lib/** mr,
+  /app/** r,
+  /run.sh rix,
+  /bin/** ixr,
+  /sbin/** ixr,
+}
