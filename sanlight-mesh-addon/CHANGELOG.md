@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.24 (2026-12-27)
+
+- Add-on-Icon (`icon.png`, 256×256) und Logo (`logo.png`, 512×512) für den Home Assistant Add-on Store ergänzt.
+
 ## 0.1.23 (2026-12-27)
 
 - `unit_of_measurement` und `state_class` beim `Helligkeit`-Sensor entfernt (`value_template: "{{ value_json.brightness }} %"`), damit Home Assistant jede Dimm-Änderung tatsächlich im **Activity / Logbuch** anzeigt (numerische `measurement`-Sensoren blendet HA dort automatisch aus).
