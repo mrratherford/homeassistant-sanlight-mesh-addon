@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="sanlight-mesh-addon/logo.png" width="160" alt="SANlight Evo 5 Bluetooth Mesh Icon">
+</p>
+
 # SANlight Evo 5 Bluetooth Mesh – Home Assistant OS Add-on
 
 [![Add Repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fmrratherford%2Fhomeassistant-sanlight-mesh-addon)
